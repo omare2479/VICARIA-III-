@@ -43,6 +43,15 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_inscriptions_curso_id ON inscriptions(curso_id);
+CREATE INDEX IF NOT EXISTS idx_inscriptions_estado ON inscriptions(estado);
+
+-- Seguridad RLS: bloquea acceso directo anónimo por Data API;
+-- el servidor Node.js accede de forma segura usando SUPABASE_SERVICE_ROLE_KEY.
+ALTER TABLE courses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE inscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
+
 -- PIN inicial por defecto: 1234 (SHA-256 de 'vicaria3-pin::1234')
 INSERT INTO settings (key, value)
 VALUES ('admin_pin_hash', '4d32c84569e607b2964f25925d694923e8f0a4805a2d5a42426e22f3c13d0795')
