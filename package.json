@@ -1,0 +1,9 @@
+{
+  "name": "inscripciones-vicaria-iii",
+  "version": "1.0.0",
+  "description": "Sistema local de inscripciones para cursos de Vicaría III con SQLite e importación de Excel/Google Forms",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel de Administración – Inscripciones Vicaría III</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">V·III</div>
+        <div>
+          <h1>Administración – Vicaría III</h1>
+          <p>Gestión de Inscripciones y Cursos</p>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="/" class="nav-btn">Formulario Público</a>
+        <button type="button" id="logoutBtn" class="nav-btn hidden">Cerrar Sesión</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Login -->
+    <section id="loginSection" class="card login-box">
+      <h2 class="card-title">Acceso de Administración</h2>
+      <p class="card-subtitle">Ingresa el PIN de administrador para gestionar inscripciones y cursos.</p>
+      <div id="loginAlert" class="alert alert-error"></div>
+      <form id="loginForm" class="form-grid">
+        <div class="form-group full">
+          <label for="pinInput">PIN de acceso</label>
+          <input type="password" id="pinInput" placeholder="••••" autocomplete="current-password" required />
+          <span class="hint">PIN inicial por defecto: <strong>1234</strong> (puedes cambiarlo en Configuración).</span>
+        </div>
+        <div class="form-group full">
+          <button type="submit" class="btn btn-primary btn-block">Ingresar</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Dashboard -->
+    <div id="dashboardSection" class="hidden">
+      <!-- KPIs -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Inscripciones</div>
+          <div id="kpiTotal" class="kpi-value">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pagados (Confirmados)</div>
+          <div id="kpiConfirmadas" class="kpi-value" style="color: var(--success);">0</div>
+          <div id="kpiRecaudado" class="hint" style="color: var(--success); font-weight:600;">S/ 0.00 recaudado</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pendientes de Pago</div>
+          <div id="kpiPendientes" class="kpi-value" style="color: var(--warning);">0</div>
+          <div id="kpiPorCobrar" class="hint" style="color: var(--warning); font-weight:600;">S/ 0.00 por cobrar</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cursos / Paquetes Activos</div>
+          <div id="kpiCursos" class="kpi-value">0</div>
+        </div>
+      </section>
+
+      <!-- Tabs -->
+      <div class="tabs no-print">
+        <button type="button" class="tab-btn active" data-tab="inscriptions">Inscripciones</button>
+        <button type="button" class="tab-btn" data-tab="courses">Por Curso y Horario</button>
+        <button type="button" class="tab-btn" data-tab="payments">Por Pago (S/)</button>
+        <button type="button" class="tab-btn" data-tab="import">Importar Excel / Google Forms</button>
+        <button type="button" class="tab-btn" data-tab="settings">Configuración y Respaldo</button>
+      </div>
+
+      <!-- Tab: Inscripciones -->
+      <section id="tab-inscriptions" class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+          <div>
+            <h2 class="card-title">Listado de Inscritos</h2>
+            <p class="card-subtitle" style="margin-bottom:0;">Registra manualmente, importa desde Google Forms, filtra o exporta a Excel.</p>
+          </div>
+          <div class="actions-row no-print">
+            <button type="button" id="addManualInscBtn" class="btn btn-primary btn-sm">+ Registro Manual</button>
+            <button type="button" id="goImportBtn" class="btn btn-secondary btn-sm">Importar Excel / Forms</button>
+            <button type="button" id="exportCsvBtn" class="btn btn-success btn-sm">Exportar CSV (Excel)</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Imprimir</button>
+          </div>
+        </div>
+
+        <div class="filters-bar no-print">
+          <input type="text" id="filterSearch" placeholder="Buscar por nombre, folio, teléfono, correo o parroquia..." />
+          <select id="filterCourse">
+            <option value="">Todos los cursos</option>
+          </select>
+          <select id="filterStatus">
+            <option value="">Todos los pagos</option>
+            <option value="Confirmada">Pagado (Confirmada)</option>
+            <option value="Pendiente">Pendiente de pago</option>
+            <option value="Cancelada">Cancelada</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Folio</th>
+                <th>Nombre Completo</th>
+                <th>Contacto</th>
+                <th>Edad</th>
+                <th>Parroquia</th>
+                <th>Curso / Paquete</th>
+                <th>Pago / Estado</th>
+                <th class="no-print">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="inscriptionsTbody">
+              <tr><td colspan="8" class="empty-state">Cargando inscripciones...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Tab: Por Pago -->
+      <section id="tab-payments" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1.2rem;">
+          <div>
+            <h2 class="card-title">Control Dividido por Pago</h2>
+            <p class="card-subtitle" style="margin-bottom:0;">Resumen separado de personas que ya pagaron vs. personas pendientes de pago.</p>
+          </div>
+          <div class="actions-row">
+            <span id="payBadgeRecaudado" class="badge badge-success" style="font-size:0.9rem; padding:0.4rem 0.8rem;">Recaudado: S/ 0.00</span>
+            <span id="payBadgePendiente" class="badge badge-warning" style="font-size:0.9rem; padding:0.4rem 0.8rem;">Por cobrar: S/ 0.00</span>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div>
+            <h3 style="font-size:1rem; color:var(--success); margin-bottom:0.6rem;">✅ Pagados (Confirmados) — <span id="paidCount">0</span></h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Participante</th>
+                    <th>Curso / Monto</th>
+                    <th>Comprobante</th>
+                  </tr>
+                </thead>
+                <tbody id="paidTbody">
+                  <tr><td colspan="3" class="empty-state">Sin registros</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <h3 style="font-size:1rem; color:var(--warning); margin-bottom:0.6rem;">⏳ Pendientes de Pago — <span id="pendingCount">0</span></h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Participante</th>
+                    <th>Curso / Monto</th>
+                    <th class="no-print">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="pendingTbody">
+                  <tr><td colspan="3" class="empty-state">Sin pendientes</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Importar Excel / Google Forms -->
+      <section id="tab-import" class="card hidden">
+        <div style="padding:1.1rem 1.2rem; background:var(--primary-light); border:1px solid #c9d8ea; border-radius:10px; margin-bottom:1.5rem;">
+          <h2 class="card-title" style="margin-bottom:0.25rem;">Sincronizar directo desde Google Forms (vía Google Sheets)</h2>
+          <p class="card-subtitle" style="margin-bottom:0.9rem;">
+            En tu Google Forms ve a <strong>Respuestas → Vincular con Hojas de cálculo</strong>, comparte la hoja como <strong>Cualquier persona con el enlace (Lector)</strong> y pega el enlace aquí para traer a todos los inscritos con un clic.
+          </p>
+          <div id="gsheetsAlert" class="alert"></div>
+          <div class="form-grid">
+            <div class="form-group full">
+              <label for="gsheetsUrlInput">Enlace de Google Sheets (respuestas de Google Forms)</label>
+              <input type="url" id="gsheetsUrlInput" placeholder="https://docs.google.com/spreadsheets/d/..." />
+            </div>
+            <div class="form-group">
+              <label for="gsheetsDefaultCourse">Curso por defecto (si no viene columna de curso)</label>
+              <select id="gsheetsDefaultCourse"></select>
+            </div>
+            <div class="form-group" style="justify-content:flex-end;">
+              <button type="button" id="syncGsheetsBtn" class="btn btn-primary">Guardar y Sincronizar ahora</button>
+              <span id="gsheetsLastSync" class="hint" style="margin-top:0.25rem;"></span>
+            </div>
+            <div class="form-group full" style="padding-top:0.4rem; border-top:1px dashed #c9d8ea;">
+              <label style="display:flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer;">
+                <input type="checkbox" id="gsheetsAutoSync24h" checked style="width:auto;" />
+                Actualizar automáticamente desde Google Forms cada 24 horas
+              </label>
+              <span id="gsheetsNextSync" class="hint"></span>
+            </div>
+          </div>
+        </div>
+
+        <h2 class="card-title">O subir archivo Excel / CSV descargado de Google Forms</h2>
+        <p class="card-subtitle">
+          Descarga las respuestas de tu Google Forms como <strong>Excel (.xlsx)</strong> o <strong>CSV (.csv)</strong> y súbelas aquí. El sistema detecta automáticamente las columnas y evita duplicados.
+        </p>
+
+        <div id="importAlert" class="alert"></div>
+
+        <div class="form-grid" style="margin-bottom:1.25rem;">
+          <div class="form-group full">
+            <label for="excelFileInput">Archivo de Google Forms (.xlsx, .xls o .csv)</label>
+            <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" />
+            <span class="hint">En Google Sheets (Respuestas de Forms): menú <strong>Archivo → Descargar → Microsoft Excel (.xlsx)</strong>.</span>
+          </div>
+        </div>
+
+        <div id="importConfigSection" class="hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; padding:0.85rem 1rem; background:var(--primary-light); border-radius:8px;">
+            <div>
+              <strong id="importFileInfo">Archivo listo</strong>
+              <div class="hint" id="importRowsInfo" style="color:#374151;"></div>
+            </div>
+            <div class="form-group" style="min-width:200px;">
+              <label for="importSheetSelect" style="font-size:0.78rem;">Hoja de cálculo</label>
+              <select id="importSheetSelect"></select>
+            </div>
+          </div>
+
+          <h3 style="font-size:1rem; color:var(--primary-dark); margin-bottom:0.6rem;">1. Verifica el mapeo de columnas</h3>
+          <p class="hint" style="margin-bottom:0.9rem;">El sistema ya relacionó las columnas más probables. Ajústalas si tu formulario usa otros nombres.</p>
+
+          <div class="form-grid" style="margin-bottom:1.25rem;">
+            <div class="form-group">
+              <label for="mapNombre">Nombre completo <span class="req">*</span></label>
+              <select id="mapNombre"></select>
+            </div>
+            <div class="form-group">
+              <label for="mapApellidos">Apellidos (opcional, si viene separado)</label>
+              <select id="mapApellidos"></select>
+            </div>
+            <div class="form-group">
+              <label for="mapTelefono">Teléfono / WhatsApp</label>
+              <select id="mapTelefono"></select>
+            </div>
+            <div class="form-group">
+              <label for="mapCorreo">Correo electrónico</label>
+              <select id="mapCorreo"></select>
+            </div>
+            <div class="form-group">
+              <label for="mapFechaNac">Fecha de nacimiento</label>
+              <select id="mapFechaNac"></select>
+            </div>
+            <div class="form-group">
+              <label for="mapEdad">Edad</label>
+              <select id="mapEdad"></select>
+            </div>
+            <div class="form-group">
+              <label for="mapParroquia">Parroquia / Comunidad</label>
+              <select id="mapParroquia"></select>
+            </div>
+            <div class="form-group">
+              <label for="mapCurso">Columna de Curso (opcional)</label>
+              <select id="mapCurso"></select>
+            </div>
+            <div class="form-group full">
+              <label for="mapObservaciones">Observaciones / Comentarios</label>
+              <select id="mapObservaciones"></select>
+            </div>
+          </div>
+
+          <h3 style="font-size:1rem; color:var(--primary-dark); margin-bottom:0.6rem;">2. Curso destino y opciones</h3>
+          <div class="form-grid" style="margin-bottom:1.25rem;">
+            <div class="form-group full">
+              <label for="importDefaultCourse">Curso por defecto (si el Excel no trae columna de curso o alguna fila viene vacía)</label>
+              <select id="importDefaultCourse"></select>
+            </div>
+            <div class="form-group">
+              <label style="display:flex; align-items:center; gap:0.5rem; font-weight:500; cursor:pointer;">
+                <input type="checkbox" id="importAutoCreateCourse" checked style="width:auto;" />
+                Crear curso automáticamente si no existe en el sistema
+              </label>
+            </div>
+            <div class="form-group">
+              <label style="display:flex; align-items:center; gap:0.5rem; font-weight:500; cursor:pointer;">
+                <input type="checkbox" id="importSkipDuplicates" checked style="width:auto;" />
+                Omitir duplicados (mismo nombre, teléfono y curso)
+              </label>
+            </div>
+          </div>
+
+          <h3 style="font-size:1rem; color:var(--primary-dark); margin-bottom:0.6rem;">3. Vista previa (primeras filas detectadas)</h3>
+          <div class="table-wrap" style="margin-bottom:1.25rem;">
+            <table id="importPreviewTable">
+              <thead id="importPreviewHead"></thead>
+              <tbody id="importPreviewBody"></tbody>
+            </table>
+          </div>
+
+          <div class="actions-row">
+            <button type="button" id="executeImportBtn" class="btn btn-primary">Importar Inscripciones</button>
+            <button type="button" id="resetImportBtn" class="btn btn-secondary">Limpiar archivo</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Cursos y Horarios -->
+      <section id="tab-courses" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.9rem;">
+          <div>
+            <h2 class="card-title">Por Grupo, Curso y Horario</h2>
+            <p class="card-subtitle" style="margin-bottom:0;">Haz clic en un grupo para ver sus cursos, horarios, pagos e inscritos de ese grupo.</p>
+          </div>
+          <button type="button" id="addCourseBtn" class="btn btn-primary btn-sm">+ Nuevo Curso</button>
+        </div>
+
+        <div id="adminGroupTabs" class="group-tabs"></div>
+        <div id="adminGroupDetail"></div>
+      </section>
+
+      <!-- Tab: Configuración -->
+      <section id="tab-settings" class="card hidden">
+        <h2 class="card-title">Configuración y Respaldo</h2>
+        <p class="card-subtitle">Protege el acceso al panel y descarga copias de seguridad de la base de datos SQLite.</p>
+
+        <div class="grid-main" style="margin-top:1rem;">
+          <div>
+            <h3 style="font-size:1rem; color:var(--primary-dark); margin-bottom:0.75rem;">Cambiar PIN de Administrador</h3>
+            <div id="pinAlert" class="alert"></div>
+            <form id="pinForm" class="form-grid">
+              <div class="form-group full">
+                <label for="currentPin">PIN actual</label>
+                <input type="password" id="currentPin" required />
+              </div>
+              <div class="form-group full">
+                <label for="newPin">Nuevo PIN (mínimo 4 caracteres)</label>
+                <input type="password" id="newPin" minlength="4" required />
+              </div>
+              <div class="form-group full">
+                <button type="submit" class="btn btn-primary">Actualizar PIN</button>
+              </div>
+            </form>
+          </div>
+
+          <div>
+            <h3 style="font-size:1rem; color:var(--primary-dark); margin-bottom:0.75rem;">Respaldo de Base de Datos</h3>
+            <p class="hint" style="margin-bottom:1rem; font-size:0.9rem;">
+              Todos los datos se guardan localmente en <code>data/vicaria3.db</code>. Puedes descargar una copia en cualquier momento para guardarla en una memoria USB o en la nube.
+            </p>
+            <button type="button" id="backupDbBtn" class="btn btn-secondary">Descargar respaldo (.db)</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal: Registro Manual desde Admin -->
+  <div id="manualInscModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="card-title" style="margin:0;">Nueva Inscripción Manual</h3>
+        <button type="button" class="modal-close" data-close-modal="manualInscModal">&times;</button>
+      </div>
+      <div id="manualInscAlert" class="alert alert-error"></div>
+      <form id="manualInscForm" class="form-grid">
+        <div class="form-group full">
+          <label for="manualInscCourse">Curso <span class="req">*</span></label>
+          <select id="manualInscCourse" required></select>
+        </div>
+        <div class="form-group full">
+          <label for="manualInscName">Nombre completo <span class="req">*</span></label>
+          <input type="text" id="manualInscName" required />
+        </div>
+        <div class="form-group">
+          <label for="manualInscPhone">Teléfono / WhatsApp <span class="req">*</span></label>
+          <input type="text" id="manualInscPhone" required />
+        </div>
+        <div class="form-group">
+          <label for="manualInscEmail">Correo electrónico</label>
+          <input type="email" id="manualInscEmail" />
+        </div>
+        <div class="form-group">
+          <label for="manualInscBirth">Fecha de nacimiento</label>
+          <input type="date" id="manualInscBirth" />
+        </div>
+        <div class="form-group">
+          <label for="manualInscAge">Edad</label>
+          <input type="number" id="manualInscAge" min="1" max="120" />
+        </div>
+        <div class="form-group full">
+          <label for="manualInscParish">Parroquia / Comunidad</label>
+          <input type="text" id="manualInscParish" />
+        </div>
+        <div class="form-group full">
+          <label for="manualInscNotes">Observaciones</label>
+          <textarea id="manualInscNotes"></textarea>
+        </div>
+        <div class="form-group full actions-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" data-close-modal="manualInscModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Inscripción</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Editar Inscripción -->
+  <div id="editInscModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="card-title" style="margin:0;">Editar Inscripción</h3>
+        <button type="button" class="modal-close" data-close-modal="editInscModal">&times;</button>
+      </div>
+      <div id="editInscAlert" class="alert alert-error"></div>
+      <form id="editInscForm" class="form-grid">
+        <input type="hidden" id="editInscId" />
+        <div class="form-group full">
+          <label for="editInscCourse">Curso</label>
+          <select id="editInscCourse" required></select>
+        </div>
+        <div class="form-group full">
+          <label for="editInscName">Nombre completo</label>
+          <input type="text" id="editInscName" required />
+        </div>
+        <div class="form-group">
+          <label for="editInscPhone">Teléfono / WhatsApp</label>
+          <input type="text" id="editInscPhone" required />
+        </div>
+        <div class="form-group">
+          <label for="editInscEmail">Correo</label>
+          <input type="email" id="editInscEmail" />
+        </div>
+        <div class="form-group">
+          <label for="editInscBirth">Fecha de nacimiento</label>
+          <input type="date" id="editInscBirth" />
+        </div>
+        <div class="form-group">
+          <label for="editInscAge">Edad</label>
+          <input type="number" id="editInscAge" min="1" max="120" />
+        </div>
+        <div class="form-group">
+          <label for="editInscParish">Parroquia / Comunidad</label>
+          <input type="text" id="editInscParish" />
+        </div>
+        <div class="form-group">
+          <label for="editInscStatus">Estado</label>
+          <select id="editInscStatus">
+            <option value="Pendiente">Pendiente</option>
+            <option value="Confirmada">Confirmada</option>
+            <option value="Cancelada">Cancelada</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label for="editInscNotes">Observaciones</label>
+          <textarea id="editInscNotes"></textarea>
+        </div>
+        <div class="form-group full actions-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" data-close-modal="editInscModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Crear / Editar Curso -->
+  <div id="courseModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="courseModalTitle" class="card-title" style="margin:0;">Nuevo Curso</h3>
+        <button type="button" class="modal-close" data-close-modal="courseModal">&times;</button>
+      </div>
+      <div id="courseModalAlert" class="alert alert-error"></div>
+      <form id="courseForm" class="form-grid">
+        <input type="hidden" id="courseId" />
+        <div class="form-group full">
+          <label for="courseName">Nombre del curso <span class="req">*</span></label>
+          <input type="text" id="courseName" required />
+        </div>
+        <div class="form-group full">
+          <label for="courseDesc">Descripción</label>
+          <textarea id="courseDesc"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="courseSchedule">Horario</label>
+          <input type="text" id="courseSchedule" placeholder="Ej. Sábados 9:00 a 12:00 h" />
+        </div>
+        <div class="form-group">
+          <label for="courseModality">Modalidad</label>
+          <select id="courseModality">
+            <option value="Presencial">Presencial</option>
+            <option value="Virtual">Virtual</option>
+            <option value="Híbrida">Híbrida</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="courseStart">Fecha de inicio</label>
+          <input type="text" id="courseStart" placeholder="Ej. 15 de febrero" />
+        </div>
+        <div class="form-group">
+          <label for="courseLocation">Sede</label>
+          <input type="text" id="courseLocation" placeholder="Ej. Sede Vicaría III" />
+        </div>
+        <div class="form-group">
+          <label for="courseCapacity">Cupo máximo</label>
+          <input type="number" id="courseCapacity" min="1" value="100" required />
+        </div>
+        <div class="form-group">
+          <label for="coursePrice">Precio (S/)</label>
+          <input type="number" id="coursePrice" min="0" step="0.5" value="30" />
+        </div>
+        <div class="form-group">
+          <label for="courseActive">Estado del curso</label>
+          <select id="courseActive">
+            <option value="1">Activo (visible al público)</option>
+            <option value="0">Inactivo (oculto)</option>
+          </select>
+        </div>
+        <div class="form-group full actions-row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" data-close-modal="courseModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Curso</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

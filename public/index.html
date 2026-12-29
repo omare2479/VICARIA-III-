@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inscripciones a Cursos – Vicaría III</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">V·III</div>
+        <div>
+          <h1>Vicaría III</h1>
+          <p>Sistema de Inscripciones para Cursos de Formación</p>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="/admin" class="nav-btn">Panel de Administración</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Vista principal: pestañas por grupo + detalle del grupo seleccionado y ficha lado a lado -->
+    <div id="registrationView" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+        <div>
+          <h2 class="card-title">1. Elige un Grupo o Modalidad</h2>
+          <p class="card-subtitle" style="margin-bottom:0;">Haz clic en cada grupo para ver sus cursos, horarios y precio sin saturar la pantalla.</p>
+        </div>
+        <span class="hint">Del <strong>04 al 29 de enero</strong> · <strong>8–9 pm</strong> y <strong>9–10 pm</strong></span>
+      </div>
+
+      <!-- Pestañas de grupos -->
+      <div id="groupTabs" class="group-tabs">
+        <div class="empty-state">Cargando grupos...</div>
+      </div>
+
+      <!-- Detalle del grupo activo + Ficha de inscripción lado a lado -->
+      <div class="split-public">
+        <section id="selectedGroupDetail" class="detail-panel">
+          <div class="empty-state">Selecciona un grupo arriba para ver sus cursos y horarios.</div>
+        </section>
+
+        <section style="border:1px solid var(--border); border-radius:12px; padding:1.1rem 1.2rem; background:#fff;">
+          <h2 class="card-title">2. Ficha de Inscripción</h2>
+          <p class="card-subtitle">Completa tus datos para inscribirte en el grupo seleccionado.</p>
+
+          <div id="formAlert" class="alert alert-error"></div>
+
+          <form id="inscriptionForm" class="form-grid" novalidate>
+            <div class="form-group full">
+              <label for="curso_id">Grupo / Curso seleccionado <span class="req">*</span></label>
+              <select id="curso_id" name="curso_id" required>
+                <option value="">-- Selecciona un grupo --</option>
+              </select>
+            </div>
+
+            <div class="form-group full">
+              <label for="nombre_completo">Nombre completo <span class="req">*</span></label>
+              <input type="text" id="nombre_completo" name="nombre_completo" placeholder="Ej. María Guadalupe López Hernández" required />
+            </div>
+
+            <div class="form-group">
+              <label for="telefono">Teléfono / WhatsApp <span class="req">*</span></label>
+              <input type="tel" id="telefono" name="telefono" placeholder="Ej. 987 654 321" required />
+            </div>
+
+            <div class="form-group">
+              <label for="correo">Correo electrónico</label>
+              <input type="email" id="correo" name="correo" placeholder="correo@ejemplo.com" />
+            </div>
+
+            <div class="form-group">
+              <label for="fecha_nacimiento">Fecha de nacimiento</label>
+              <input type="date" id="fecha_nacimiento" name="fecha_nacimiento" />
+            </div>
+
+            <div class="form-group">
+              <label for="edad">Edad</label>
+              <input type="number" id="edad" name="edad" min="5" max="110" placeholder="Automático o manual" />
+            </div>
+
+            <div class="form-group full">
+              <label for="parroquia">Parroquia / Capilla / Comunidad</label>
+              <input type="text" id="parroquia" name="parroquia" placeholder="Ej. Parroquia San Conrado" />
+            </div>
+
+            <div class="form-group full">
+              <label for="observaciones">Observaciones (opcional)</label>
+              <input type="text" id="observaciones" name="observaciones" placeholder="Alguna nota adicional..." />
+            </div>
+
+            <div class="form-group full">
+              <button type="submit" id="submitBtn" class="btn btn-primary btn-block">
+                Registrar Inscripción
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+
+    <!-- Vista de comprobante tras registrarse -->
+    <section id="receiptView" class="card receipt-card hidden">
+      <div class="receipt-header">
+        <span class="badge badge-success">Inscripción Registrada</span>
+        <h2 style="margin-top: 0.5rem; color: var(--primary-dark);">Comprobante de Inscripción – Vicaría III</h2>
+        <div id="receiptFolio" class="folio-box">V3-2026-0001</div>
+      </div>
+
+      <div class="receipt-grid" id="receiptDetails"></div>
+
+      <p class="hint" style="margin-bottom: 1.25rem;">
+        Conserva tu número de folio. La coordinación de Vicaría III se pondrá en contacto contigo para confirmar tu registro.
+      </p>
+
+      <div class="actions-row no-print">
+        <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir / Guardar PDF</button>
+        <button type="button" id="newRegistrationBtn" class="btn btn-secondary">Registrar otra persona</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

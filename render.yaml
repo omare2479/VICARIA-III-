@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: inscripciones-vicaria-iii
+    runtime: docker
+    plan: free
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: ADMIN_PIN
+        value: "1234"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

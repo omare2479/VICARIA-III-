@@ -1,0 +1,14 @@
+# Datos personales y base de datos local (no subir a GitHub)
+data/
+*.db
+*.db-shm
+*.db-wal
+*.csv
+*.xlsx
+
+# Dependencias y archivos temporales
+node_modules/
+.env
+*.log
+.DS_Store
+Thumbs.db
