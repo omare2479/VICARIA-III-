@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 
-const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
 
 function hashPin(pin) {
   return crypto.createHash('sha256').update(`vicaria3-pin::${String(pin)}`).digest('hex');
@@ -30,9 +30,12 @@ function calculateAgeFromDate(dateStr) {
 async function sbRequest(endpoint, { method = 'GET', body = null, prefer = '' } = {}) {
   const headers = {
     apikey: SUPABASE_KEY,
-    Authorization: `Bearer ${SUPABASE_KEY}`,
     'Content-Type': 'application/json'
   };
+  // Legacy JWT keys (eyJ...) require Authorization: Bearer; new sb_secret_/sb_publishable_ keys use apikey only
+  if (SUPABASE_KEY.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+  }
   if (prefer) headers.Prefer = prefer;
 
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, {
