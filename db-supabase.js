@@ -270,7 +270,7 @@ async function createInscription(data, { ignoreCapacity = false } = {}) {
 
   const folio = await generateFolio();
   const origen = data.origen ? String(data.origen).trim() : 'Manual';
-  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
+  const allowedStates = ['Pendiente', 'Por verificar', 'Parcial', 'Confirmada', 'Cancelada'];
   const estado = data.estado && allowedStates.includes(data.estado) ? data.estado : 'Pendiente';
   const montoPagado = data.monto_pagado !== undefined && Number.isFinite(Number(data.monto_pagado))
     ? Math.max(0, Number(data.monto_pagado))
@@ -329,7 +329,7 @@ async function updateInscription(id, data) {
   const existing = await getInscriptionById(id);
   if (!existing) return null;
 
-  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
+  const allowedStates = ['Pendiente', 'Por verificar', 'Parcial', 'Confirmada', 'Cancelada'];
   const nextCourseId = data.curso_id !== undefined ? Number(data.curso_id) : existing.curso_id;
   const targetCourse = nextCourseId !== existing.curso_id ? await getCourseById(nextCourseId) : null;
   const coursePrice = targetCourse ? Number(targetCourse.precio || 0) : Number(existing.curso_precio || 0);
@@ -346,7 +346,7 @@ async function updateInscription(id, data) {
     }
   } else if (data.estado && data.estado !== existing.estado) {
     if (nextState === 'Confirmada') nextMonto = coursePrice;
-    else if (nextState === 'Pendiente' || nextState === 'Cancelada') nextMonto = 0;
+    else if (nextState === 'Pendiente' || nextState === 'Por verificar' || nextState === 'Cancelada') nextMonto = 0;
   }
 
   let nextAge = existing.edad;
@@ -388,6 +388,7 @@ async function getStats() {
   const active = inscriptions.filter((i) => i.estado !== 'Cancelada');
   const total = inscriptions.length;
   const confirmadas = inscriptions.filter((i) => i.estado === 'Confirmada').length;
+  const por_verificar = inscriptions.filter((i) => i.estado === 'Por verificar').length;
   const parciales = inscriptions.filter((i) => i.estado === 'Parcial').length;
   const pendientes = inscriptions.filter((i) => i.estado === 'Pendiente').length;
   const canceladas = inscriptions.filter((i) => i.estado === 'Cancelada').length;
@@ -397,6 +398,7 @@ async function getStats() {
   return {
     total,
     confirmadas,
+    por_verificar,
     parciales,
     pendientes,
     canceladas,

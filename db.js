@@ -454,7 +454,7 @@ function createInscription(data, { ignoreCapacity = false } = {}) {
 
   const folio = generateFolio();
   const origen = data.origen ? String(data.origen).trim() : 'Manual';
-  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
+  const allowedStates = ['Pendiente', 'Por verificar', 'Parcial', 'Confirmada', 'Cancelada'];
   const estado = data.estado && allowedStates.includes(data.estado) ? data.estado : 'Pendiente';
   const montoPagado = data.monto_pagado !== undefined && Number.isFinite(Number(data.monto_pagado))
     ? Math.max(0, Number(data.monto_pagado))
@@ -561,7 +561,7 @@ function updateInscription(id, data) {
   const existing = getInscriptionById(id);
   if (!existing) return null;
 
-  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
+  const allowedStates = ['Pendiente', 'Por verificar', 'Parcial', 'Confirmada', 'Cancelada'];
   const nextCourseId = data.curso_id !== undefined ? Number(data.curso_id) : existing.curso_id;
   const targetCourse = nextCourseId !== existing.curso_id ? getCourseById(nextCourseId) : null;
   const coursePrice = targetCourse ? Number(targetCourse.precio || 0) : Number(existing.curso_precio || 0);
@@ -578,7 +578,7 @@ function updateInscription(id, data) {
     }
   } else if (data.estado && data.estado !== existing.estado) {
     if (nextState === 'Confirmada') nextMonto = coursePrice;
-    else if (nextState === 'Pendiente' || nextState === 'Cancelada') nextMonto = 0;
+    else if (nextState === 'Pendiente' || nextState === 'Por verificar' || nextState === 'Cancelada') nextMonto = 0;
   }
 
   let nextAge = existing.edad;
@@ -630,6 +630,7 @@ function getStats() {
     SELECT
       COUNT(*) AS total,
       SUM(CASE WHEN i.estado = 'Confirmada' THEN 1 ELSE 0 END) AS confirmadas,
+      SUM(CASE WHEN i.estado = 'Por verificar' THEN 1 ELSE 0 END) AS por_verificar,
       SUM(CASE WHEN i.estado = 'Parcial' THEN 1 ELSE 0 END) AS parciales,
       SUM(CASE WHEN i.estado = 'Pendiente' THEN 1 ELSE 0 END) AS pendientes,
       SUM(CASE WHEN i.estado = 'Cancelada' THEN 1 ELSE 0 END) AS canceladas,
@@ -649,6 +650,7 @@ function getStats() {
   return {
     total: totals.total || 0,
     confirmadas: totals.confirmadas || 0,
+    por_verificar: totals.por_verificar || 0,
     parciales: totals.parciales || 0,
     pendientes: totals.pendientes || 0,
     canceladas: totals.canceladas || 0,
