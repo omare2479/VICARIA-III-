@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS inscriptions (
   perfil TEXT DEFAULT '',
   comprobante_pago TEXT DEFAULT '',
   monto_pagado NUMERIC(10, 2) DEFAULT 0,
+  fecha_inscripcion TEXT DEFAULT '',
+  fecha_pago TEXT DEFAULT '',
   observaciones TEXT DEFAULT '',
   origen TEXT DEFAULT 'Manual',
   estado TEXT DEFAULT 'Pendiente',

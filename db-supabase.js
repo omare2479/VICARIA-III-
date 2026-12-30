@@ -275,6 +275,14 @@ async function createInscription(data, { ignoreCapacity = false } = {}) {
   const montoPagado = data.monto_pagado !== undefined && Number.isFinite(Number(data.monto_pagado))
     ? Math.max(0, Number(data.monto_pagado))
     : (estado === 'Confirmada' ? Number(course.precio || 0) : 0);
+  const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' });
+  const fechaInscripcion = data.fecha_inscripcion && String(data.fecha_inscripcion).trim()
+    ? String(data.fecha_inscripcion).trim()
+    : nowStr;
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  const fechaPago = data.fecha_pago !== undefined && String(data.fecha_pago).trim() !== ''
+    ? String(data.fecha_pago).trim()
+    : (montoPagado > 0 ? todayIso : '');
 
   const rows = await sbRequest('inscriptions', {
     method: 'POST',
@@ -291,6 +299,8 @@ async function createInscription(data, { ignoreCapacity = false } = {}) {
       perfil: String(data.perfil || '').trim(),
       comprobante_pago: String(data.comprobante_pago || '').trim(),
       monto_pagado: montoPagado,
+      fecha_inscripcion: fechaInscripcion,
+      fecha_pago: fechaPago,
       observaciones: String(data.observaciones || '').trim(),
       origen,
       estado
@@ -349,6 +359,13 @@ async function updateInscription(id, data) {
     else if (nextState === 'Pendiente' || nextState === 'Por verificar' || nextState === 'Cancelada') nextMonto = 0;
   }
 
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  let nextFechaPago = data.fecha_pago !== undefined ? String(data.fecha_pago).trim() : (existing.fecha_pago || '');
+  if (data.fecha_pago === undefined) {
+    if (nextMonto > 0 && !nextFechaPago) nextFechaPago = todayIso;
+    if (nextMonto <= 0) nextFechaPago = '';
+  }
+
   let nextAge = existing.edad;
   if (data.edad !== undefined) {
     nextAge = String(data.edad).trim() === '' ? null : Number(data.edad);
@@ -368,6 +385,8 @@ async function updateInscription(id, data) {
       parroquia: data.parroquia !== undefined ? String(data.parroquia).trim() : existing.parroquia,
       comprobante_pago: data.comprobante_pago !== undefined ? String(data.comprobante_pago).trim() : (existing.comprobante_pago || ''),
       monto_pagado: nextMonto,
+      fecha_inscripcion: data.fecha_inscripcion !== undefined ? String(data.fecha_inscripcion).trim() : (existing.fecha_inscripcion || ''),
+      fecha_pago: nextFechaPago,
       observaciones: data.observaciones !== undefined ? String(data.observaciones).trim() : existing.observaciones,
       estado: nextState
     }

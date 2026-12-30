@@ -525,6 +525,7 @@ async function importRowsToDatabase(db, rows, options) {
       const parroquia = mapping.parroquia ? String(row[mapping.parroquia] ?? '').trim() : '';
       const perfil = mapping.perfil ? String(row[mapping.perfil] ?? '').trim() : '';
       const comprobantePago = mapping.comprobante_pago ? String(row[mapping.comprobante_pago] ?? '').trim() : '';
+      const fechaInscripcion = String(row['Marca temporal'] || row['Timestamp'] || '').trim();
       // Nunca confirmar pagos automáticamente solo por adjuntar una foto:
       // si trae enlace de comprobante, entra como "Por verificar" con monto_pagado = 0 hasta revisión manual.
       const estado = comprobantePago.startsWith('http') ? 'Por verificar' : 'Pendiente';
@@ -611,6 +612,8 @@ async function importRowsToDatabase(db, rows, options) {
           perfil,
           comprobante_pago: comprobantePago,
           monto_pagado: 0,
+          fecha_inscripcion: fechaInscripcion,
+          fecha_pago: '',
           observaciones,
           estado,
           origen: 'Google Forms / Excel'

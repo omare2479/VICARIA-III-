@@ -17,6 +17,20 @@ const inscriptionsTbody = document.getElementById('inscriptionsTbody');
 const adminGroupTabs = document.getElementById('adminGroupTabs');
 const adminGroupDetail = document.getElementById('adminGroupDetail');
 
+function formatFechaCorta(val) {
+  if (!val) return '—';
+  const s = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, d] = s.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const [y, m, d] = s.slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+  }
+  return s;
+}
+
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text == null ? '' : String(text);
@@ -266,15 +280,23 @@ function renderAdminGroupDetail() {
               : i.estado === 'Pendiente'
                 ? `<span class="badge badge-warning">Pendiente · Falta S/ ${saldoNum}</span>`
                 : '<span class="badge badge-danger">Cancelada</span>';
+        const fechaInsc = formatFechaCorta(i.fecha_inscripcion || i.creado_en);
+        const fechaPago = i.fecha_pago ? formatFechaCorta(i.fecha_pago) : '';
         return `
           <tr>
-            <td><strong>${escapeHtml(i.folio)}</strong></td>
+            <td>
+              <strong>${escapeHtml(i.folio)}</strong>
+              <div class="hint">Insc.: ${escapeHtml(fechaInsc)}</div>
+            </td>
             <td><strong>${escapeHtml(i.nombre_completo)}</strong><div class="hint">${escapeHtml(i.parroquia || '')}</div></td>
             <td>
               ${escapeHtml(i.telefono)}
               ${phoneDigits.length >= 7 ? ` <a href="https://wa.me/51${escapeHtml(phoneDigits)}" target="_blank" rel="noopener" style="color:var(--success); font-weight:600; font-size:0.78rem; text-decoration:none;">[WhatsApp]</a>` : ''}
             </td>
-            <td>${badge} ${i.comprobante_pago ? `<a href="${escapeHtml(i.comprobante_pago)}" target="_blank" rel="noopener" style="margin-left:0.4rem; font-size:0.8rem; color:var(--primary); font-weight:600;">Ver Yape</a>` : ''}</td>
+            <td>
+              ${badge} ${i.comprobante_pago ? `<a href="${escapeHtml(i.comprobante_pago)}" target="_blank" rel="noopener" style="margin-left:0.4rem; font-size:0.8rem; color:var(--primary); font-weight:600;">Ver Yape</a>` : ''}
+              ${fechaPago ? `<div class="hint">Fecha pago: <strong>${escapeHtml(fechaPago)}</strong></div>` : ''}
+            </td>
             <td class="no-print">
               <div class="actions-row" style="gap:0.35rem;">
                 ${i.estado !== 'Confirmada' ? `<button type="button" class="btn btn-success btn-sm" onclick="quickChangeStatus(${i.id}, 'Confirmada')">Completar</button>` : ''}
@@ -388,15 +410,19 @@ async function loadPaymentsView() {
   paidTbody.innerHTML = paid.length
     ? paid.map((i) => {
         const monto = Number(i.monto_pagado || 0) > 0 ? `S/ ${Number(i.monto_pagado).toFixed(2)}` : 'Libre';
+        const fPago = i.fecha_pago ? formatFechaCorta(i.fecha_pago) : formatFechaCorta(i.fecha_inscripcion || i.creado_en);
+        const fInsc = formatFechaCorta(i.fecha_inscripcion || i.creado_en);
         return `
           <tr>
             <td>
               <strong>${escapeHtml(i.nombre_completo)}</strong>
               <div class="hint">${escapeHtml(i.parroquia || '')} · ${escapeHtml(i.telefono)}</div>
+              <div class="hint">Inscrito: ${escapeHtml(fInsc)}</div>
             </td>
             <td>
               <div>${escapeHtml(i.curso_grupo || i.curso_nombre)}</div>
               <span class="badge badge-success">${escapeHtml(monto)}</span>
+              <div class="hint">Pagó: <strong>${escapeHtml(fPago)}</strong></div>
             </td>
             <td>
               <div class="actions-row" style="gap:0.35rem;">
@@ -417,6 +443,8 @@ async function loadPaymentsView() {
         const pagado = Number(i.monto_pagado || 0).toFixed(2);
         const saldo = Number(i.saldo_pendiente || 0).toFixed(2);
         const phoneDigits = String(i.telefono || '').replace(/\D+/g, '');
+        const fInsc = formatFechaCorta(i.fecha_inscripcion || i.creado_en);
+        const fPago = i.fecha_pago ? formatFechaCorta(i.fecha_pago) : '';
         const badgeHtml = i.estado === 'Por verificar'
           ? `<span class="badge badge-danger">Revisar foto Yape · Falta S/ ${saldo}</span>`
           : i.estado === 'Parcial'
@@ -427,6 +455,7 @@ async function loadPaymentsView() {
             <td>
               <strong>${escapeHtml(i.nombre_completo)}</strong>
               <div class="hint">${escapeHtml(i.parroquia || '')} · ${escapeHtml(i.telefono)}</div>
+              <div class="hint">Inscrito: <strong>${escapeHtml(fInsc)}</strong>${fPago ? ` · Adelanto: <strong>${escapeHtml(fPago)}</strong>` : ''}</div>
               ${i.comprobante_pago ? `<div class="hint"><a href="${escapeHtml(i.comprobante_pago)}" target="_blank" rel="noopener" style="color:var(--primary); font-weight:600;">Ver comprobante Yape</a></div>` : ''}
             </td>
             <td>
@@ -465,9 +494,15 @@ function renderInscriptionsTable() {
             : ins.estado === 'Pendiente'
               ? `<span class="badge badge-warning">Pendiente · Falta S/ ${saldo}</span>`
               : '<span class="badge badge-danger">Cancelada</span>';
+      const fInsc = formatFechaCorta(ins.fecha_inscripcion || ins.creado_en);
+      const fPago = ins.fecha_pago ? formatFechaCorta(ins.fecha_pago) : '';
       return `
       <tr>
-        <td><strong>${escapeHtml(ins.folio)}</strong><div class="hint">${escapeHtml(ins.creado_en || '')}</div></td>
+        <td>
+          <strong>${escapeHtml(ins.folio)}</strong>
+          <div class="hint">Insc.: ${escapeHtml(fInsc)}</div>
+          ${fPago ? `<div class="hint" style="color:var(--success); font-weight:600;">Pago: ${escapeHtml(fPago)}</div>` : ''}
+        </td>
         <td>
           <strong>${escapeHtml(ins.nombre_completo)}</strong>
           ${ins.perfil ? `<div class="hint">${escapeHtml(ins.perfil)}</div>` : ''}
@@ -566,6 +601,8 @@ window.openEditInscription = (id) => {
   document.getElementById('editInscStatus').value = ins.estado || 'Pendiente';
   document.getElementById('editInscMonto').value = ins.monto_pagado ?? 0;
   document.getElementById('editInscYape').value = ins.comprobante_pago || '';
+  document.getElementById('editInscFechaPago').value = ins.fecha_pago || '';
+  document.getElementById('editInscFechaInsc').value = ins.fecha_inscripcion || ins.creado_en || '';
   document.getElementById('editInscNotes').value = ins.observaciones || '';
   openModal('editInscModal');
 };
@@ -590,6 +627,8 @@ document.getElementById('editInscForm').addEventListener('submit', async (e) => 
         estado: document.getElementById('editInscStatus').value,
         monto_pagado: document.getElementById('editInscMonto').value.trim(),
         comprobante_pago: document.getElementById('editInscYape').value.trim(),
+        fecha_pago: document.getElementById('editInscFechaPago').value.trim(),
+        fecha_inscripcion: document.getElementById('editInscFechaInsc').value.trim(),
         observaciones: document.getElementById('editInscNotes').value.trim()
       })
     });

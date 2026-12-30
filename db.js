@@ -56,6 +56,8 @@ function initDatabase() {
       perfil TEXT DEFAULT '',
       comprobante_pago TEXT DEFAULT '',
       monto_pagado REAL DEFAULT 0,
+      fecha_inscripcion TEXT DEFAULT '',
+      fecha_pago TEXT DEFAULT '',
       observaciones TEXT DEFAULT '',
       origen TEXT DEFAULT 'Manual',
       estado TEXT DEFAULT 'Pendiente',
@@ -92,6 +94,12 @@ function initDatabase() {
       SET monto_pagado = COALESCE((SELECT c.precio FROM courses c WHERE c.id = inscriptions.curso_id), 0)
       WHERE estado = 'Confirmada' AND COALESCE(monto_pagado, 0) = 0;
     `);
+  }
+  if (!inscCols.includes('fecha_inscripcion')) {
+    db.exec("ALTER TABLE inscriptions ADD COLUMN fecha_inscripcion TEXT DEFAULT '';");
+  }
+  if (!inscCols.includes('fecha_pago')) {
+    db.exec("ALTER TABLE inscriptions ADD COLUMN fecha_pago TEXT DEFAULT '';");
   }
 
   const existingPin = db.prepare('SELECT value FROM settings WHERE key = ?').get('admin_pin_hash');
@@ -459,12 +467,20 @@ function createInscription(data, { ignoreCapacity = false } = {}) {
   const montoPagado = data.monto_pagado !== undefined && Number.isFinite(Number(data.monto_pagado))
     ? Math.max(0, Number(data.monto_pagado))
     : (estado === 'Confirmada' ? Number(course.precio || 0) : 0);
+  const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' });
+  const fechaInscripcion = data.fecha_inscripcion && String(data.fecha_inscripcion).trim()
+    ? String(data.fecha_inscripcion).trim()
+    : nowStr;
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  const fechaPago = data.fecha_pago !== undefined && String(data.fecha_pago).trim() !== ''
+    ? String(data.fecha_pago).trim()
+    : (montoPagado > 0 ? todayIso : '');
   const result = db.prepare(`
     INSERT INTO inscriptions (
       folio, curso_id, nombre_completo, telefono, correo,
-      fecha_nacimiento, edad, parroquia, perfil, comprobante_pago, monto_pagado, observaciones, origen, estado
+      fecha_nacimiento, edad, parroquia, perfil, comprobante_pago, monto_pagado, fecha_inscripcion, fecha_pago, observaciones, origen, estado
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     folio,
     cursoId,
@@ -477,6 +493,8 @@ function createInscription(data, { ignoreCapacity = false } = {}) {
     String(data.perfil || '').trim(),
     String(data.comprobante_pago || '').trim(),
     montoPagado,
+    fechaInscripcion,
+    fechaPago,
     String(data.observaciones || '').trim(),
     origen,
     estado
@@ -581,6 +599,13 @@ function updateInscription(id, data) {
     else if (nextState === 'Pendiente' || nextState === 'Por verificar' || nextState === 'Cancelada') nextMonto = 0;
   }
 
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  let nextFechaPago = data.fecha_pago !== undefined ? String(data.fecha_pago).trim() : (existing.fecha_pago || '');
+  if (data.fecha_pago === undefined) {
+    if (nextMonto > 0 && !nextFechaPago) nextFechaPago = todayIso;
+    if (nextMonto <= 0) nextFechaPago = '';
+  }
+
   let nextAge = existing.edad;
   if (data.edad !== undefined) {
     nextAge = String(data.edad).trim() === '' ? null : Number(data.edad);
@@ -599,6 +624,8 @@ function updateInscription(id, data) {
         parroquia = ?,
         comprobante_pago = ?,
         monto_pagado = ?,
+        fecha_inscripcion = ?,
+        fecha_pago = ?,
         observaciones = ?,
         estado = ?
     WHERE id = ?
@@ -612,6 +639,8 @@ function updateInscription(id, data) {
     data.parroquia !== undefined ? String(data.parroquia).trim() : existing.parroquia,
     data.comprobante_pago !== undefined ? String(data.comprobante_pago).trim() : (existing.comprobante_pago || ''),
     nextMonto,
+    data.fecha_inscripcion !== undefined ? String(data.fecha_inscripcion).trim() : (existing.fecha_inscripcion || ''),
+    nextFechaPago,
     data.observaciones !== undefined ? String(data.observaciones).trim() : existing.observaciones,
     nextState,
     id

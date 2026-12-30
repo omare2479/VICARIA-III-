@@ -486,8 +486,9 @@ const server = http.createServer(async (req, res) => {
         'Comprobante Yape',
         'Origen',
         'Estado',
-        'Observaciones',
-        'Fecha de Registro'
+        'Fecha de Inscripción',
+        'Fecha de Pago',
+        'Observaciones'
       ];
 
       const lines = [headers.map(csvEscape).join(',')];
@@ -509,8 +510,9 @@ const server = http.createServer(async (req, res) => {
           r.comprobante_pago || '',
           r.origen || 'Manual',
           r.estado,
-          r.observaciones,
-          r.creado_en
+          r.fecha_inscripcion || r.creado_en || '',
+          r.fecha_pago || '',
+          r.observaciones
         ].map(csvEscape).join(','));
       }
 
