@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS inscriptions (
   parroquia TEXT DEFAULT '',
   perfil TEXT DEFAULT '',
   comprobante_pago TEXT DEFAULT '',
+  monto_pagado NUMERIC(10, 2) DEFAULT 0,
   observaciones TEXT DEFAULT '',
   origen TEXT DEFAULT 'Manual',
   estado TEXT DEFAULT 'Pendiente',
@@ -54,7 +55,7 @@ ALTER TABLE settings ENABLE ROW LEVEL SECURITY;
 
 -- PIN inicial por defecto: 1234 (SHA-256 de 'vicaria3-pin::1234')
 INSERT INTO settings (key, value)
-VALUES ('admin_pin_hash', '4d32c84569e607b2964f25925d694923e8f0a4805a2d5a42426e22f3c13d0795')
+VALUES ('admin_pin_hash', 'e3d6bad3b424236e1639b0367bb58d98186a1eaee4dcf94a19056065fc10c77f')
 ON CONFLICT (key) DO NOTHING;
 
 -- Cursos iniciales de Vicaría III (solo si la tabla está vacía)

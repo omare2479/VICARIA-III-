@@ -55,6 +55,7 @@ function initDatabase() {
       parroquia TEXT DEFAULT '',
       perfil TEXT DEFAULT '',
       comprobante_pago TEXT DEFAULT '',
+      monto_pagado REAL DEFAULT 0,
       observaciones TEXT DEFAULT '',
       origen TEXT DEFAULT 'Manual',
       estado TEXT DEFAULT 'Pendiente',
@@ -83,6 +84,14 @@ function initDatabase() {
   }
   if (!inscCols.includes('comprobante_pago')) {
     db.exec("ALTER TABLE inscriptions ADD COLUMN comprobante_pago TEXT DEFAULT '';");
+  }
+  if (!inscCols.includes('monto_pagado')) {
+    db.exec('ALTER TABLE inscriptions ADD COLUMN monto_pagado REAL DEFAULT 0;');
+    db.exec(`
+      UPDATE inscriptions
+      SET monto_pagado = COALESCE((SELECT c.precio FROM courses c WHERE c.id = inscriptions.curso_id), 0)
+      WHERE estado = 'Confirmada' AND COALESCE(monto_pagado, 0) = 0;
+    `);
   }
 
   const existingPin = db.prepare('SELECT value FROM settings WHERE key = ?').get('admin_pin_hash');
@@ -234,8 +243,23 @@ function listCourses({ onlyActive = false } = {}) {
       (
         SELECT COUNT(*)
         FROM inscriptions i
+        WHERE i.curso_id = c.id AND i.estado = 'Parcial'
+      ) AS parciales,
+      (
+        SELECT COUNT(*)
+        FROM inscriptions i
         WHERE i.curso_id = c.id AND i.estado = 'Pendiente'
-      ) AS pendientes
+      ) AS pendientes,
+      (
+        SELECT COALESCE(SUM(i.monto_pagado), 0)
+        FROM inscriptions i
+        WHERE i.curso_id = c.id AND i.estado != 'Cancelada'
+      ) AS recaudado,
+      (
+        SELECT COALESCE(SUM(MAX(0, COALESCE(c.precio, 0) - COALESCE(i.monto_pagado, 0))), 0)
+        FROM inscriptions i
+        WHERE i.curso_id = c.id AND i.estado != 'Cancelada'
+      ) AS por_cobrar
     FROM courses c
     ${where}
     ORDER BY c.activo DESC, c.id ASC
@@ -260,8 +284,23 @@ function getCourseById(id) {
       (
         SELECT COUNT(*)
         FROM inscriptions i
+        WHERE i.curso_id = c.id AND i.estado = 'Parcial'
+      ) AS parciales,
+      (
+        SELECT COUNT(*)
+        FROM inscriptions i
         WHERE i.curso_id = c.id AND i.estado = 'Pendiente'
-      ) AS pendientes
+      ) AS pendientes,
+      (
+        SELECT COALESCE(SUM(i.monto_pagado), 0)
+        FROM inscriptions i
+        WHERE i.curso_id = c.id AND i.estado != 'Cancelada'
+      ) AS recaudado,
+      (
+        SELECT COALESCE(SUM(MAX(0, COALESCE(c.precio, 0) - COALESCE(i.monto_pagado, 0))), 0)
+        FROM inscriptions i
+        WHERE i.curso_id = c.id AND i.estado != 'Cancelada'
+      ) AS por_cobrar
     FROM courses c
     WHERE c.id = ?
   `).get(id);
@@ -415,14 +454,17 @@ function createInscription(data, { ignoreCapacity = false } = {}) {
 
   const folio = generateFolio();
   const origen = data.origen ? String(data.origen).trim() : 'Manual';
-  const allowedStates = ['Pendiente', 'Confirmada', 'Cancelada'];
+  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
   const estado = data.estado && allowedStates.includes(data.estado) ? data.estado : 'Pendiente';
+  const montoPagado = data.monto_pagado !== undefined && Number.isFinite(Number(data.monto_pagado))
+    ? Math.max(0, Number(data.monto_pagado))
+    : (estado === 'Confirmada' ? Number(course.precio || 0) : 0);
   const result = db.prepare(`
     INSERT INTO inscriptions (
       folio, curso_id, nombre_completo, telefono, correo,
-      fecha_nacimiento, edad, parroquia, perfil, comprobante_pago, observaciones, origen, estado
+      fecha_nacimiento, edad, parroquia, perfil, comprobante_pago, monto_pagado, observaciones, origen, estado
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     folio,
     cursoId,
@@ -434,6 +476,7 @@ function createInscription(data, { ignoreCapacity = false } = {}) {
     String(data.parroquia || '').trim(),
     String(data.perfil || '').trim(),
     String(data.comprobante_pago || '').trim(),
+    montoPagado,
     String(data.observaciones || '').trim(),
     origen,
     estado
@@ -442,8 +485,20 @@ function createInscription(data, { ignoreCapacity = false } = {}) {
   return getInscriptionById(Number(result.lastInsertRowid));
 }
 
+function hydrateInscription(row) {
+  if (!row) return null;
+  const precio = Number(row.curso_precio || 0);
+  const montoPagado = Number(row.monto_pagado || 0);
+  return {
+    ...row,
+    curso_precio: precio,
+    monto_pagado: montoPagado,
+    saldo_pendiente: row.estado === 'Cancelada' ? 0 : Math.max(0, precio - montoPagado)
+  };
+}
+
 function getInscriptionById(id) {
-  return db.prepare(`
+  const row = db.prepare(`
     SELECT
       i.*,
       c.nombre AS curso_nombre,
@@ -456,6 +511,7 @@ function getInscriptionById(id) {
     JOIN courses c ON c.id = i.curso_id
     WHERE i.id = ?
   `).get(id);
+  return hydrateInscription(row);
 }
 
 function listInscriptions({ search = '', cursoId = '', estado = '' } = {}) {
@@ -498,16 +554,32 @@ function listInscriptions({ search = '', cursoId = '', estado = '' } = {}) {
     JOIN courses c ON c.id = i.curso_id
     ${where}
     ORDER BY i.id DESC
-  `).all(...params);
+  `).all(...params).map(hydrateInscription);
 }
 
 function updateInscription(id, data) {
   const existing = getInscriptionById(id);
   if (!existing) return null;
 
-  const allowedStates = ['Pendiente', 'Confirmada', 'Cancelada'];
-  const nextState = data.estado && allowedStates.includes(data.estado) ? data.estado : existing.estado;
+  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
   const nextCourseId = data.curso_id !== undefined ? Number(data.curso_id) : existing.curso_id;
+  const targetCourse = nextCourseId !== existing.curso_id ? getCourseById(nextCourseId) : null;
+  const coursePrice = targetCourse ? Number(targetCourse.precio || 0) : Number(existing.curso_precio || 0);
+
+  let nextState = data.estado && allowedStates.includes(data.estado) ? data.estado : existing.estado;
+  let nextMonto = Number(existing.monto_pagado || 0);
+
+  if (data.monto_pagado !== undefined && String(data.monto_pagado).trim() !== '' && Number.isFinite(Number(data.monto_pagado))) {
+    nextMonto = Math.max(0, Number(data.monto_pagado));
+    if (nextState !== 'Cancelada') {
+      if (coursePrice > 0 && nextMonto >= coursePrice) nextState = 'Confirmada';
+      else if (nextMonto > 0 && nextMonto < coursePrice) nextState = 'Parcial';
+      else if (nextMonto <= 0) nextState = 'Pendiente';
+    }
+  } else if (data.estado && data.estado !== existing.estado) {
+    if (nextState === 'Confirmada') nextMonto = coursePrice;
+    else if (nextState === 'Pendiente' || nextState === 'Cancelada') nextMonto = 0;
+  }
 
   let nextAge = existing.edad;
   if (data.edad !== undefined) {
@@ -525,6 +597,8 @@ function updateInscription(id, data) {
         fecha_nacimiento = ?,
         edad = ?,
         parroquia = ?,
+        comprobante_pago = ?,
+        monto_pagado = ?,
         observaciones = ?,
         estado = ?
     WHERE id = ?
@@ -536,6 +610,8 @@ function updateInscription(id, data) {
     data.fecha_nacimiento !== undefined ? String(data.fecha_nacimiento).trim() : existing.fecha_nacimiento,
     nextAge,
     data.parroquia !== undefined ? String(data.parroquia).trim() : existing.parroquia,
+    data.comprobante_pago !== undefined ? String(data.comprobante_pago).trim() : (existing.comprobante_pago || ''),
+    nextMonto,
     data.observaciones !== undefined ? String(data.observaciones).trim() : existing.observaciones,
     nextState,
     id
@@ -554,10 +630,11 @@ function getStats() {
     SELECT
       COUNT(*) AS total,
       SUM(CASE WHEN i.estado = 'Confirmada' THEN 1 ELSE 0 END) AS confirmadas,
+      SUM(CASE WHEN i.estado = 'Parcial' THEN 1 ELSE 0 END) AS parciales,
       SUM(CASE WHEN i.estado = 'Pendiente' THEN 1 ELSE 0 END) AS pendientes,
       SUM(CASE WHEN i.estado = 'Cancelada' THEN 1 ELSE 0 END) AS canceladas,
-      SUM(CASE WHEN i.estado = 'Confirmada' THEN COALESCE(c.precio, 0) ELSE 0 END) AS monto_recaudado,
-      SUM(CASE WHEN i.estado = 'Pendiente' THEN COALESCE(c.precio, 0) ELSE 0 END) AS monto_pendiente
+      SUM(CASE WHEN i.estado != 'Cancelada' THEN COALESCE(i.monto_pagado, 0) ELSE 0 END) AS monto_recaudado,
+      SUM(CASE WHEN i.estado != 'Cancelada' THEN MAX(0, COALESCE(c.precio, 0) - COALESCE(i.monto_pagado, 0)) ELSE 0 END) AS monto_pendiente
     FROM inscriptions i
     JOIN courses c ON c.id = i.curso_id
   `).get();
@@ -572,6 +649,7 @@ function getStats() {
   return {
     total: totals.total || 0,
     confirmadas: totals.confirmadas || 0,
+    parciales: totals.parciales || 0,
     pendientes: totals.pendientes || 0,
     canceladas: totals.canceladas || 0,
     monto_recaudado: Number(totals.monto_recaudado || 0),

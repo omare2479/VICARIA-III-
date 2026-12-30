@@ -70,20 +70,28 @@ function hydrateCourse(row, inscriptions = []) {
     sesiones = [];
   }
   const courseInsc = inscriptions.filter((i) => Number(i.curso_id) === Number(row.id));
-  const inscritos = courseInsc.filter((i) => i.estado !== 'Cancelada').length;
-  const pagados = courseInsc.filter((i) => i.estado === 'Confirmada').length;
-  const pendientes = courseInsc.filter((i) => i.estado === 'Pendiente').length;
+  const activeInsc = courseInsc.filter((i) => i.estado !== 'Cancelada');
+  const inscritos = activeInsc.length;
+  const pagados = activeInsc.filter((i) => i.estado === 'Confirmada').length;
+  const parciales = activeInsc.filter((i) => i.estado === 'Parcial').length;
+  const pendientes = activeInsc.filter((i) => i.estado === 'Pendiente').length;
+  const precio = Number(row.precio || 0);
+  const recaudado = activeInsc.reduce((sum, i) => sum + Number(i.monto_pagado || 0), 0);
+  const por_cobrar = activeInsc.reduce((sum, i) => sum + Math.max(0, precio - Number(i.monto_pagado || 0)), 0);
 
   return {
     ...row,
     id: Number(row.id),
-    precio: Number(row.precio || 0),
+    precio,
     cupo_maximo: Number(row.cupo_maximo || 100),
     activo: Number(row.activo ?? 1),
     sesiones,
     inscritos,
     pagados,
-    pendientes
+    parciales,
+    pendientes,
+    recaudado,
+    por_cobrar
   };
 }
 
@@ -118,7 +126,7 @@ async function listCourses({ onlyActive = false } = {}) {
   const filter = onlyActive ? 'activo=eq.1&' : '';
   const [courses, inscriptions] = await Promise.all([
     sbRequest(`courses?${filter}order=activo.desc,id.asc`),
-    sbRequest('inscriptions?select=curso_id,estado')
+    sbRequest('inscriptions?select=curso_id,estado,monto_pagado')
   ]);
   return (courses || []).map((c) => hydrateCourse(c, inscriptions || []));
 }
@@ -126,7 +134,7 @@ async function listCourses({ onlyActive = false } = {}) {
 async function getCourseById(id) {
   const [courses, inscriptions] = await Promise.all([
     sbRequest(`courses?id=eq.${Number(id)}`),
-    sbRequest(`inscriptions?curso_id=eq.${Number(id)}&select=curso_id,estado`)
+    sbRequest(`inscriptions?curso_id=eq.${Number(id)}&select=curso_id,estado,monto_pagado`)
   ]);
   if (!courses || !courses.length) return null;
   return hydrateCourse(courses[0], inscriptions || []);
@@ -215,13 +223,18 @@ async function hasDuplicateInscription(nombreCompleto, telefono, cursoId) {
 
 function attachCourseFields(ins, courseMap) {
   const c = courseMap.get(Number(ins.curso_id)) || {};
+  const precio = Number(c.precio || 0);
+  const montoPagado = Number(ins.monto_pagado || 0);
+  const saldoPendiente = ins.estado === 'Cancelada' ? 0 : Math.max(0, precio - montoPagado);
   return {
     ...ins,
     id: Number(ins.id),
     curso_id: Number(ins.curso_id),
+    monto_pagado: montoPagado,
+    saldo_pendiente: saldoPendiente,
     curso_nombre: c.nombre || '',
     curso_grupo: c.grupo || '',
-    curso_precio: Number(c.precio || 0),
+    curso_precio: precio,
     curso_horario: c.horario || '',
     curso_modalidad: c.modalidad || '',
     curso_sede: c.sede || ''
@@ -257,8 +270,11 @@ async function createInscription(data, { ignoreCapacity = false } = {}) {
 
   const folio = await generateFolio();
   const origen = data.origen ? String(data.origen).trim() : 'Manual';
-  const allowedStates = ['Pendiente', 'Confirmada', 'Cancelada'];
+  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
   const estado = data.estado && allowedStates.includes(data.estado) ? data.estado : 'Pendiente';
+  const montoPagado = data.monto_pagado !== undefined && Number.isFinite(Number(data.monto_pagado))
+    ? Math.max(0, Number(data.monto_pagado))
+    : (estado === 'Confirmada' ? Number(course.precio || 0) : 0);
 
   const rows = await sbRequest('inscriptions', {
     method: 'POST',
@@ -274,6 +290,7 @@ async function createInscription(data, { ignoreCapacity = false } = {}) {
       parroquia: String(data.parroquia || '').trim(),
       perfil: String(data.perfil || '').trim(),
       comprobante_pago: String(data.comprobante_pago || '').trim(),
+      monto_pagado: montoPagado,
       observaciones: String(data.observaciones || '').trim(),
       origen,
       estado
@@ -312,9 +329,25 @@ async function updateInscription(id, data) {
   const existing = await getInscriptionById(id);
   if (!existing) return null;
 
-  const allowedStates = ['Pendiente', 'Confirmada', 'Cancelada'];
-  const nextState = data.estado && allowedStates.includes(data.estado) ? data.estado : existing.estado;
+  const allowedStates = ['Pendiente', 'Parcial', 'Confirmada', 'Cancelada'];
   const nextCourseId = data.curso_id !== undefined ? Number(data.curso_id) : existing.curso_id;
+  const targetCourse = nextCourseId !== existing.curso_id ? await getCourseById(nextCourseId) : null;
+  const coursePrice = targetCourse ? Number(targetCourse.precio || 0) : Number(existing.curso_precio || 0);
+
+  let nextState = data.estado && allowedStates.includes(data.estado) ? data.estado : existing.estado;
+  let nextMonto = Number(existing.monto_pagado || 0);
+
+  if (data.monto_pagado !== undefined && String(data.monto_pagado).trim() !== '' && Number.isFinite(Number(data.monto_pagado))) {
+    nextMonto = Math.max(0, Number(data.monto_pagado));
+    if (nextState !== 'Cancelada') {
+      if (coursePrice > 0 && nextMonto >= coursePrice) nextState = 'Confirmada';
+      else if (nextMonto > 0 && nextMonto < coursePrice) nextState = 'Parcial';
+      else if (nextMonto <= 0) nextState = 'Pendiente';
+    }
+  } else if (data.estado && data.estado !== existing.estado) {
+    if (nextState === 'Confirmada') nextMonto = coursePrice;
+    else if (nextState === 'Pendiente' || nextState === 'Cancelada') nextMonto = 0;
+  }
 
   let nextAge = existing.edad;
   if (data.edad !== undefined) {
@@ -333,6 +366,8 @@ async function updateInscription(id, data) {
       fecha_nacimiento: data.fecha_nacimiento !== undefined ? String(data.fecha_nacimiento).trim() : existing.fecha_nacimiento,
       edad: nextAge,
       parroquia: data.parroquia !== undefined ? String(data.parroquia).trim() : existing.parroquia,
+      comprobante_pago: data.comprobante_pago !== undefined ? String(data.comprobante_pago).trim() : (existing.comprobante_pago || ''),
+      monto_pagado: nextMonto,
       observaciones: data.observaciones !== undefined ? String(data.observaciones).trim() : existing.observaciones,
       estado: nextState
     }
@@ -350,20 +385,19 @@ async function getStats() {
     listInscriptions(),
     sbRequest('courses?select=id,activo')
   ]);
+  const active = inscriptions.filter((i) => i.estado !== 'Cancelada');
   const total = inscriptions.length;
   const confirmadas = inscriptions.filter((i) => i.estado === 'Confirmada').length;
+  const parciales = inscriptions.filter((i) => i.estado === 'Parcial').length;
   const pendientes = inscriptions.filter((i) => i.estado === 'Pendiente').length;
   const canceladas = inscriptions.filter((i) => i.estado === 'Cancelada').length;
-  const monto_recaudado = inscriptions
-    .filter((i) => i.estado === 'Confirmada')
-    .reduce((sum, i) => sum + Number(i.curso_precio || 0), 0);
-  const monto_pendiente = inscriptions
-    .filter((i) => i.estado === 'Pendiente')
-    .reduce((sum, i) => sum + Number(i.curso_precio || 0), 0);
+  const monto_recaudado = active.reduce((sum, i) => sum + Number(i.monto_pagado || 0), 0);
+  const monto_pendiente = active.reduce((sum, i) => sum + Math.max(0, Number(i.curso_precio || 0) - Number(i.monto_pagado || 0)), 0);
 
   return {
     total,
     confirmadas,
+    parciales,
     pendientes,
     canceladas,
     monto_recaudado,

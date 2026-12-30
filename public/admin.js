@@ -146,12 +146,12 @@ async function loadStats() {
   const { stats } = await apiFetch('/api/admin/stats');
   document.getElementById('kpiTotal').textContent = stats.total;
   document.getElementById('kpiConfirmadas').textContent = stats.confirmadas;
-  document.getElementById('kpiPendientes').textContent = stats.pendientes;
+  document.getElementById('kpiPendientes').textContent = (stats.pendientes || 0) + (stats.parciales || 0);
   document.getElementById('kpiCursos').textContent = stats.cursos_activos;
-  document.getElementById('kpiRecaudado').textContent = `S/ ${Number(stats.monto_recaudado || 0).toFixed(2)} recaudado`;
-  document.getElementById('kpiPorCobrar').textContent = `S/ ${Number(stats.monto_pendiente || 0).toFixed(2)} por cobrar`;
-  document.getElementById('payBadgeRecaudado').textContent = `Recaudado: S/ ${Number(stats.monto_recaudado || 0).toFixed(2)}`;
-  document.getElementById('payBadgePendiente').textContent = `Por cobrar: S/ ${Number(stats.monto_pendiente || 0).toFixed(2)}`;
+  document.getElementById('kpiRecaudado').textContent = `S/ ${Number(stats.monto_recaudado || 0).toFixed(2)} recaudado real`;
+  document.getElementById('kpiPorCobrar').textContent = `S/ ${Number(stats.monto_pendiente || 0).toFixed(2)} por cobrar${stats.parciales ? ` (${stats.parciales} parcial)` : ''}`;
+  document.getElementById('payBadgeRecaudado').textContent = `Recaudado real: S/ ${Number(stats.monto_recaudado || 0).toFixed(2)}`;
+  document.getElementById('payBadgePendiente').textContent = `Por cobrar real: S/ ${Number(stats.monto_pendiente || 0).toFixed(2)}`;
 }
 
 async function loadCourses() {
@@ -244,18 +244,22 @@ function renderAdminGroupDetail() {
   }
 
   const priceLabel = Number(c.precio) > 0 ? `S/ ${Number(c.precio).toFixed(2)}` : 'Ingreso libre';
-  const recaudado = (Number(c.pagados || 0) * Number(c.precio || 0)).toFixed(2);
-  const pendienteMonto = (Number(c.pendientes || 0) * Number(c.precio || 0)).toFixed(2);
+  const recaudado = Number(c.recaudado ?? (Number(c.pagados || 0) * Number(c.precio || 0))).toFixed(2);
+  const pendienteMonto = Number(c.por_cobrar ?? (Number(c.pendientes || 0) * Number(c.precio || 0))).toFixed(2);
   const groupInsc = allInscriptionsUnfiltered.filter((i) => String(i.curso_id) === String(c.id));
 
   const rowsHtml = groupInsc.length
     ? groupInsc.map((i) => {
         const phoneDigits = String(i.telefono || '').replace(/\D+/g, '');
+        const pagadoNum = Number(i.monto_pagado || 0).toFixed(2);
+        const saldoNum = Number(i.saldo_pendiente || 0).toFixed(2);
         const badge = i.estado === 'Confirmada'
-          ? '<span class="badge badge-success">Pagado</span>'
-          : i.estado === 'Pendiente'
-            ? '<span class="badge badge-warning">Pendiente</span>'
-            : '<span class="badge badge-danger">Cancelada</span>';
+          ? `<span class="badge badge-success">Pagado · S/ ${pagadoNum}</span>`
+          : i.estado === 'Parcial'
+            ? `<span class="badge badge-primary">Parcial · Pagó S/ ${pagadoNum} (Falta S/ ${saldoNum})</span>`
+            : i.estado === 'Pendiente'
+              ? `<span class="badge badge-warning">Pendiente · Falta S/ ${saldoNum}</span>`
+              : '<span class="badge badge-danger">Cancelada</span>';
         return `
           <tr>
             <td><strong>${escapeHtml(i.folio)}</strong></td>
@@ -266,9 +270,10 @@ function renderAdminGroupDetail() {
             </td>
             <td>${badge} ${i.comprobante_pago ? `<a href="${escapeHtml(i.comprobante_pago)}" target="_blank" rel="noopener" style="margin-left:0.4rem; font-size:0.8rem; color:var(--primary); font-weight:600;">Ver Yape</a>` : ''}</td>
             <td class="no-print">
-              ${i.estado === 'Pendiente'
-                ? `<button type="button" class="btn btn-success btn-sm" onclick="quickChangeStatus(${i.id}, 'Confirmada')">Marcar Pagado</button>`
-                : `<button type="button" class="btn btn-secondary btn-sm" onclick="openEditInscription(${i.id})">Editar</button>`}
+              <div class="actions-row" style="gap:0.35rem;">
+                ${i.estado !== 'Confirmada' ? `<button type="button" class="btn btn-success btn-sm" onclick="quickChangeStatus(${i.id}, 'Confirmada')">Completar</button>` : ''}
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openEditInscription(${i.id})">Editar S/</button>
+              </div>
             </td>
           </tr>
         `;
@@ -286,8 +291,9 @@ function renderAdminGroupDetail() {
           </div>
           <div class="hint" style="margin-top:0.3rem;">
             Inscritos: <strong>${c.inscritos}</strong> / ${c.cupo_maximo} ·
-            <span style="color:var(--success); font-weight:600;">Pagados: ${c.pagados || 0} (S/ ${recaudado})</span> ·
-            <span style="color:var(--warning); font-weight:600;">Pendientes: ${c.pendientes || 0} (S/ ${pendienteMonto})</span>
+            <span style="color:var(--success); font-weight:600;">Recaudado: S/ ${recaudado}</span> ·
+            <span style="color:var(--warning); font-weight:600;">Por cobrar: S/ ${pendienteMonto}</span>
+            ${c.parciales ? ` · <span style="color:var(--primary); font-weight:600;">${c.parciales} pago parcial</span>` : ''}
           </div>
         </div>
         <div class="actions-row no-print" style="gap:0.4rem;">
@@ -365,7 +371,7 @@ async function loadPaymentsView() {
   allInscriptionsUnfiltered = inscriptions || [];
   renderAdminGroupDetail();
   const paid = allInscriptionsUnfiltered.filter((i) => i.estado === 'Confirmada');
-  const pending = allInscriptionsUnfiltered.filter((i) => i.estado === 'Pendiente');
+  const pending = allInscriptionsUnfiltered.filter((i) => i.estado === 'Pendiente' || i.estado === 'Parcial');
 
   document.getElementById('paidCount').textContent = paid.length;
   document.getElementById('pendingCount').textContent = pending.length;
@@ -375,7 +381,7 @@ async function loadPaymentsView() {
 
   paidTbody.innerHTML = paid.length
     ? paid.map((i) => {
-        const monto = Number(i.curso_precio || 0) > 0 ? `S/ ${Number(i.curso_precio).toFixed(2)}` : 'Libre';
+        const monto = Number(i.monto_pagado || 0) > 0 ? `S/ ${Number(i.monto_pagado).toFixed(2)}` : 'Libre';
         return `
           <tr>
             <td>
@@ -387,32 +393,41 @@ async function loadPaymentsView() {
               <span class="badge badge-success">${escapeHtml(monto)}</span>
             </td>
             <td>
-              ${i.comprobante_pago
-                ? `<a href="${escapeHtml(i.comprobante_pago)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Ver Yape</a>`
-                : '<span class="hint">Confirmado</span>'}
+              <div class="actions-row" style="gap:0.35rem;">
+                ${i.comprobante_pago
+                  ? `<a href="${escapeHtml(i.comprobante_pago)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Ver Yape</a>`
+                  : '<span class="hint">Confirmado</span>'}
+                <button type="button" class="btn btn-secondary btn-sm no-print" onclick="openEditInscription(${i.id})">Editar S/</button>
+              </div>
             </td>
           </tr>
         `;
       }).join('')
-    : '<tr><td colspan="3" class="empty-state">Aún no hay pagos confirmados.</td></tr>';
+    : '<tr><td colspan="3" class="empty-state">Aún no hay pagos completos.</td></tr>';
 
   pendingTbody.innerHTML = pending.length
     ? pending.map((i) => {
-        const monto = Number(i.curso_precio || 0) > 0 ? `S/ ${Number(i.curso_precio).toFixed(2)}` : 'Libre';
+        const pagado = Number(i.monto_pagado || 0).toFixed(2);
+        const saldo = Number(i.saldo_pendiente || 0).toFixed(2);
         const phoneDigits = String(i.telefono || '').replace(/\D+/g, '');
+        const badgeHtml = i.estado === 'Parcial'
+          ? `<span class="badge badge-primary">Pagó S/ ${pagado} · Falta S/ ${saldo}</span>`
+          : `<span class="badge badge-warning">Falta S/ ${saldo}</span>`;
         return `
           <tr>
             <td>
               <strong>${escapeHtml(i.nombre_completo)}</strong>
               <div class="hint">${escapeHtml(i.parroquia || '')} · ${escapeHtml(i.telefono)}</div>
+              ${i.comprobante_pago ? `<div class="hint"><a href="${escapeHtml(i.comprobante_pago)}" target="_blank" rel="noopener" style="color:var(--primary); font-weight:600;">Ver comprobante Yape</a></div>` : ''}
             </td>
             <td>
               <div>${escapeHtml(i.curso_grupo || i.curso_nombre)}</div>
-              <span class="badge badge-warning">${escapeHtml(monto)}</span>
+              ${badgeHtml}
             </td>
             <td class="no-print">
               <div class="actions-row" style="gap:0.35rem;">
-                <button type="button" class="btn btn-success btn-sm" onclick="quickChangeStatus(${i.id}, 'Confirmada')">Marcar Pagado</button>
+                <button type="button" class="btn btn-success btn-sm" onclick="quickChangeStatus(${i.id}, 'Confirmada')">Completar</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openEditInscription(${i.id})">Editar S/</button>
                 ${phoneDigits.length >= 7 ? `<a href="https://wa.me/51${escapeHtml(phoneDigits)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">WhatsApp</a>` : ''}
               </div>
             </td>
@@ -430,12 +445,15 @@ function renderInscriptionsTable() {
 
   inscriptionsTbody.innerHTML = allInscriptions
     .map((ins) => {
-      const monto = Number(ins.curso_precio || 0) > 0 ? `S/ ${Number(ins.curso_precio).toFixed(2)}` : 'Libre';
+      const pagado = Number(ins.monto_pagado || 0).toFixed(2);
+      const saldo = Number(ins.saldo_pendiente || 0).toFixed(2);
       const statusBadge = ins.estado === 'Confirmada'
-        ? `<span class="badge badge-success">Pagado · ${escapeHtml(monto)}</span>`
-        : ins.estado === 'Pendiente'
-          ? `<span class="badge badge-warning">Pendiente · ${escapeHtml(monto)}</span>`
-          : '<span class="badge badge-danger">Cancelada</span>';
+        ? `<span class="badge badge-success">Pagado · S/ ${pagado}</span>`
+        : ins.estado === 'Parcial'
+          ? `<span class="badge badge-primary">Parcial · Pagó S/ ${pagado} / Falta S/ ${saldo}</span>`
+          : ins.estado === 'Pendiente'
+            ? `<span class="badge badge-warning">Pendiente · Falta S/ ${saldo}</span>`
+            : '<span class="badge badge-danger">Cancelada</span>';
       return `
       <tr>
         <td><strong>${escapeHtml(ins.folio)}</strong><div class="hint">${escapeHtml(ins.creado_en || '')}</div></td>
@@ -462,7 +480,8 @@ function renderInscriptionsTable() {
           <div style="margin-bottom:0.3rem;">${statusBadge}</div>
           <select class="status-select" onchange="quickChangeStatus(${ins.id}, this.value)">
             <option value="Pendiente" ${ins.estado === 'Pendiente' ? 'selected' : ''}>Pendiente de pago</option>
-            <option value="Confirmada" ${ins.estado === 'Confirmada' ? 'selected' : ''}>Pagado (Confirmada)</option>
+            <option value="Parcial" ${ins.estado === 'Parcial' ? 'selected' : ''}>Pago parcial</option>
+            <option value="Confirmada" ${ins.estado === 'Confirmada' ? 'selected' : ''}>Pagado completo</option>
             <option value="Cancelada" ${ins.estado === 'Cancelada' ? 'selected' : ''}>Cancelada</option>
           </select>
         </td>
@@ -503,7 +522,7 @@ window.quickChangeStatus = async (id, estado) => {
 
 // Edit inscription
 window.openEditInscription = (id) => {
-  const ins = allInscriptions.find((item) => item.id === id);
+  const ins = allInscriptions.find((item) => item.id === id) || allInscriptionsUnfiltered.find((item) => item.id === id);
   if (!ins) return;
   hideBoxAlert(document.getElementById('editInscAlert'));
   document.getElementById('editInscId').value = ins.id;
@@ -515,6 +534,8 @@ window.openEditInscription = (id) => {
   document.getElementById('editInscAge').value = ins.edad ?? '';
   document.getElementById('editInscParish').value = ins.parroquia || '';
   document.getElementById('editInscStatus').value = ins.estado || 'Pendiente';
+  document.getElementById('editInscMonto').value = ins.monto_pagado ?? 0;
+  document.getElementById('editInscYape').value = ins.comprobante_pago || '';
   document.getElementById('editInscNotes').value = ins.observaciones || '';
   openModal('editInscModal');
 };
@@ -537,6 +558,8 @@ document.getElementById('editInscForm').addEventListener('submit', async (e) => 
         edad: document.getElementById('editInscAge').value.trim(),
         parroquia: document.getElementById('editInscParish').value.trim(),
         estado: document.getElementById('editInscStatus').value,
+        monto_pagado: document.getElementById('editInscMonto').value.trim(),
+        comprobante_pago: document.getElementById('editInscYape').value.trim(),
         observaciones: document.getElementById('editInscNotes').value.trim()
       })
     });
