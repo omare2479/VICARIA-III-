@@ -151,8 +151,8 @@ async function loadSyncConfig() {
       ? `Última sincronización: ${config.lastSync}${config.lastSyncStatus ? ` · ${config.lastSyncStatus}` : ''}`
       : '';
     document.getElementById('gsheetsNextSync').textContent = config.autoSync24h && config.nextSync
-      ? `Próxima actualización automática (cada 24 h): ${config.nextSync}`
-      : (config.autoSync24h ? 'Actualización automática cada 24 h activa.' : 'Actualización automática cada 24 h desactivada.');
+      ? `Próxima actualización automática (cada 30 min): ${config.nextSync}`
+      : (config.autoSync24h ? 'Actualización automática cada 30 min activa.' : 'Actualización automática cada 30 min desactivada.');
   } catch {}
 }
 
@@ -784,8 +784,8 @@ gsheetsAutoSync24hEl.addEventListener('change', async () => {
       })
     });
     document.getElementById('gsheetsNextSync').textContent = gsheetsAutoSync24hEl.checked && res.nextSync
-      ? `Próxima actualización automática (cada 24 h): ${res.nextSync}`
-      : 'Actualización automática cada 24 h desactivada.';
+      ? `Próxima actualización automática (cada 30 min): ${res.nextSync}`
+      : 'Actualización automática cada 30 min desactivada.';
   } catch (err) {
     showBoxAlert(gsheetsAlert, err.message, 'error');
   }
@@ -822,7 +822,7 @@ syncGsheetsBtn.addEventListener('click', async () => {
     showBoxAlert(gsheetsAlert, parts.join(' '), s.errors && s.errors.length && s.imported === 0 ? 'error' : 'success');
     document.getElementById('gsheetsLastSync').textContent = `Última sincronización: ${data.lastSync}`;
     if (data.nextSync) {
-      document.getElementById('gsheetsNextSync').textContent = `Próxima actualización automática (cada 24 h): ${data.nextSync}`;
+      document.getElementById('gsheetsNextSync').textContent = `Próxima actualización automática (cada 30 min): ${data.nextSync}`;
     }
     await refreshAll();
   } catch (err) {

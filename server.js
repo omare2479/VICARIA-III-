@@ -9,7 +9,7 @@ const importer = require('./importer');
 const PORT = Number(process.env.PORT) || 3033;
 const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 horas
+const SYNC_INTERVAL_MS = 30 * 60 * 1000; // 30 minutos
 
 const activeSessions = new Set();
 let autoSyncTimeout = null;
@@ -194,15 +194,15 @@ async function scheduleAutoSync24h() {
     autoSyncTimeout = setTimeout(async () => {
       try {
         const res = await runGoogleSheetsSync();
-        console.log(`[Auto-Sync 24h] Google Forms sincronizado: ${res.summary.imported} nuevo(s), ${res.summary.skippedDuplicates} existente(s).`);
+        console.log(`[Auto-Sync 30m] Google Forms sincronizado: ${res.summary.imported} nuevo(s), ${res.summary.skippedDuplicates} existente(s).`);
       } catch (err) {
-        console.warn(`[Auto-Sync 24h] Aviso: ${err.message}`);
+        console.warn(`[Auto-Sync 30m] Aviso: ${err.message}`);
       } finally {
         scheduleAutoSync24h();
       }
     }, delayMs);
   } catch (err) {
-    console.warn(`[Auto-Sync 24h] No se pudo programar: ${err.message}`);
+    console.warn(`[Auto-Sync 30m] No se pudo programar: ${err.message}`);
   }
 }
 
