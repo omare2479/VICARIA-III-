@@ -399,10 +399,59 @@ async function deleteInscription(id) {
   return true;
 }
 
+async function listExpenses() {
+  const rows = await sbRequest('expenses?order=id.desc');
+  return (rows || []).map((r) => ({
+    ...r,
+    id: Number(r.id),
+    monto: Number(r.monto || 0)
+  }));
+}
+
+async function createExpense(data) {
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  const rows = await sbRequest('expenses', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      concepto: String(data.concepto || '').trim(),
+      monto: Math.max(0, Number(data.monto || 0)),
+      fecha: data.fecha && String(data.fecha).trim() ? String(data.fecha).trim() : todayIso,
+      comprobante_url: String(data.comprobante_url || '').trim(),
+      observaciones: String(data.observaciones || '').trim()
+    }
+  });
+  return { ...rows[0], id: Number(rows[0].id), monto: Number(rows[0].monto || 0) };
+}
+
+async function updateExpense(id, data) {
+  const existingRows = await sbRequest(`expenses?id=eq.${Number(id)}`);
+  if (!existingRows || !existingRows.length) return null;
+  const existing = existingRows[0];
+  await sbRequest(`expenses?id=eq.${Number(id)}`, {
+    method: 'PATCH',
+    body: {
+      concepto: data.concepto !== undefined ? String(data.concepto).trim() : existing.concepto,
+      monto: data.monto !== undefined && Number.isFinite(Number(data.monto)) ? Math.max(0, Number(data.monto)) : Number(existing.monto || 0),
+      fecha: data.fecha !== undefined ? String(data.fecha).trim() : existing.fecha,
+      comprobante_url: data.comprobante_url !== undefined ? String(data.comprobante_url).trim() : (existing.comprobante_url || ''),
+      observaciones: data.observaciones !== undefined ? String(data.observaciones).trim() : (existing.observaciones || '')
+    }
+  });
+  const updated = await sbRequest(`expenses?id=eq.${Number(id)}`);
+  return updated && updated.length ? { ...updated[0], id: Number(updated[0].id), monto: Number(updated[0].monto || 0) } : null;
+}
+
+async function deleteExpense(id) {
+  await sbRequest(`expenses?id=eq.${Number(id)}`, { method: 'DELETE' });
+  return true;
+}
+
 async function getStats() {
-  const [inscriptions, courses] = await Promise.all([
+  const [inscriptions, courses, expenses] = await Promise.all([
     listInscriptions(),
-    sbRequest('courses?select=id,activo')
+    sbRequest('courses?select=id,activo'),
+    sbRequest('expenses?select=monto').catch(() => [])
   ]);
   const active = inscriptions.filter((i) => i.estado !== 'Cancelada');
   const total = inscriptions.length;
@@ -413,6 +462,8 @@ async function getStats() {
   const canceladas = inscriptions.filter((i) => i.estado === 'Cancelada').length;
   const monto_recaudado = active.reduce((sum, i) => sum + Number(i.monto_pagado || 0), 0);
   const monto_pendiente = active.reduce((sum, i) => sum + Math.max(0, Number(i.curso_precio || 0) - Number(i.monto_pagado || 0)), 0);
+  const total_gastos = (expenses || []).reduce((sum, e) => sum + Number(e.monto || 0), 0);
+  const saldo_real = monto_recaudado - total_gastos;
 
   return {
     total,
@@ -423,6 +474,8 @@ async function getStats() {
     canceladas,
     monto_recaudado,
     monto_pendiente,
+    total_gastos,
+    saldo_real,
     total_cursos: (courses || []).length,
     cursos_activos: (courses || []).filter((c) => Number(c.activo) === 1).length
   };
@@ -446,5 +499,9 @@ module.exports = {
   listInscriptions,
   updateInscription,
   deleteInscription,
+  listExpenses,
+  createExpense,
+  updateExpense,
+  deleteExpense,
   getStats
 };

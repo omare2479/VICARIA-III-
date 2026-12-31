@@ -460,6 +460,66 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // Admin: list / create expenses (Cuadro de Gastos)
+    if (method === 'GET' && pathname === '/api/admin/expenses') {
+      if (!requireAdmin(req, res, urlObj)) return;
+      return sendJson(res, 200, { expenses: await db.listExpenses() });
+    }
+
+    if (method === 'POST' && pathname === '/api/admin/expenses') {
+      if (!requireAdmin(req, res, urlObj)) return;
+      const body = await readJsonBody(req, 6 * 1024 * 1024);
+      if (!body.concepto || !String(body.concepto).trim()) {
+        return sendJson(res, 400, { error: 'Describe en qué se realizó el gasto.' });
+      }
+      if (body.monto === undefined || !Number.isFinite(Number(body.monto)) || Number(body.monto) <= 0) {
+        return sendJson(res, 400, { error: 'Ingresa un monto válido mayor a 0.' });
+      }
+      const expense = await db.createExpense(body);
+      return sendJson(res, 201, { expense });
+    }
+
+    const expMatch = pathname.match(/^\/api\/admin\/expenses\/(\d+)$/);
+    if (expMatch) {
+      if (!requireAdmin(req, res, urlObj)) return;
+      const id = Number(expMatch[1]);
+      if (method === 'PUT') {
+        const body = await readJsonBody(req, 6 * 1024 * 1024);
+        const updated = await db.updateExpense(id, body);
+        if (!updated) return sendJson(res, 404, { error: 'Gasto no encontrado.' });
+        return sendJson(res, 200, { expense: updated });
+      }
+      if (method === 'DELETE') {
+        const ok = await db.deleteExpense(id);
+        if (!ok) return sendJson(res, 404, { error: 'Gasto no encontrado.' });
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    if (method === 'GET' && pathname === '/api/admin/expenses/csv') {
+      if (!requireAdmin(req, res, urlObj)) return;
+      const rows = await db.listExpenses();
+      const headers = ['Fecha', 'Concepto / En qué se gastó', 'Monto (S/)', 'Observaciones', 'Tiene Comprobante'];
+      const lines = [headers.map(csvEscape).join(',')];
+      for (const r of rows) {
+        lines.push([
+          r.fecha || '',
+          r.concepto,
+          Number(r.monto || 0).toFixed(2),
+          r.observaciones || '',
+          r.comprobante_url ? 'Sí' : 'No'
+        ].map(csvEscape).join(','));
+      }
+      const csvContent = '\uFEFF' + lines.join('\r\n');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="gastos_vicaria_iii_${dateTag}.csv"`
+      });
+      res.end(csvContent);
+      return;
+    }
+
     // Admin: export CSV (UTF-8 BOM for Excel)
     if (method === 'GET' && pathname === '/api/admin/export/csv') {
       if (!requireAdmin(req, res, urlObj)) return;

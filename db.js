@@ -69,6 +69,16 @@ function initDatabase() {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      concepto TEXT NOT NULL,
+      monto REAL NOT NULL DEFAULT 0,
+      fecha TEXT DEFAULT '',
+      comprobante_url TEXT DEFAULT '',
+      observaciones TEXT DEFAULT '',
+      creado_en TEXT DEFAULT (datetime('now', 'localtime'))
+    );
   `);
 
   // Ensure new columns exist on older databases
@@ -654,6 +664,53 @@ function deleteInscription(id) {
   return info.changes > 0;
 }
 
+function listExpenses() {
+  return db.prepare('SELECT * FROM expenses ORDER BY id DESC').all().map((r) => ({
+    ...r,
+    monto: Number(r.monto || 0)
+  }));
+}
+
+function createExpense(data) {
+  const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  const result = db.prepare(`
+    INSERT INTO expenses (concepto, monto, fecha, comprobante_url, observaciones)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(
+    String(data.concepto || '').trim(),
+    Math.max(0, Number(data.monto || 0)),
+    data.fecha && String(data.fecha).trim() ? String(data.fecha).trim() : todayIso,
+    String(data.comprobante_url || '').trim(),
+    String(data.observaciones || '').trim()
+  );
+  const row = db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(result.lastInsertRowid));
+  return { ...row, monto: Number(row.monto || 0) };
+}
+
+function updateExpense(id, data) {
+  const existing = db.prepare('SELECT * FROM expenses WHERE id = ?').get(id);
+  if (!existing) return null;
+  db.prepare(`
+    UPDATE expenses
+    SET concepto = ?, monto = ?, fecha = ?, comprobante_url = ?, observaciones = ?
+    WHERE id = ?
+  `).run(
+    data.concepto !== undefined ? String(data.concepto).trim() : existing.concepto,
+    data.monto !== undefined && Number.isFinite(Number(data.monto)) ? Math.max(0, Number(data.monto)) : Number(existing.monto || 0),
+    data.fecha !== undefined ? String(data.fecha).trim() : existing.fecha,
+    data.comprobante_url !== undefined ? String(data.comprobante_url).trim() : (existing.comprobante_url || ''),
+    data.observaciones !== undefined ? String(data.observaciones).trim() : (existing.observaciones || ''),
+    id
+  );
+  const row = db.prepare('SELECT * FROM expenses WHERE id = ?').get(id);
+  return { ...row, monto: Number(row.monto || 0) };
+}
+
+function deleteExpense(id) {
+  const info = db.prepare('DELETE FROM expenses WHERE id = ?').run(id);
+  return info.changes > 0;
+}
+
 function getStats() {
   const totals = db.prepare(`
     SELECT
@@ -669,12 +726,17 @@ function getStats() {
     JOIN courses c ON c.id = i.curso_id
   `).get();
 
+  const expTotals = db.prepare('SELECT COALESCE(SUM(monto), 0) AS total_gastos FROM expenses').get();
+
   const courses = db.prepare(`
     SELECT
       COUNT(*) AS total_cursos,
       SUM(CASE WHEN activo = 1 THEN 1 ELSE 0 END) AS cursos_activos
     FROM courses
   `).get();
+
+  const monto_recaudado = Number(totals.monto_recaudado || 0);
+  const total_gastos = Number((expTotals && expTotals.total_gastos) || 0);
 
   return {
     total: totals.total || 0,
@@ -683,8 +745,10 @@ function getStats() {
     parciales: totals.parciales || 0,
     pendientes: totals.pendientes || 0,
     canceladas: totals.canceladas || 0,
-    monto_recaudado: Number(totals.monto_recaudado || 0),
+    monto_recaudado,
     monto_pendiente: Number(totals.monto_pendiente || 0),
+    total_gastos,
+    saldo_real: monto_recaudado - total_gastos,
     total_cursos: courses.total_cursos || 0,
     cursos_activos: courses.cursos_activos || 0
   };
@@ -708,5 +772,9 @@ module.exports = {
   listInscriptions,
   updateInscription,
   deleteInscription,
+  listExpenses,
+  createExpense,
+  updateExpense,
+  deleteExpense,
   getStats
 };

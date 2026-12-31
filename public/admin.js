@@ -2,7 +2,9 @@ let adminToken = sessionStorage.getItem('vicaria3_admin_token') || '';
 let allCourses = [];
 let allInscriptions = [];
 let allInscriptionsUnfiltered = [];
+let allExpenses = [];
 let activeAdminGroupId = null;
+let pendingExpenseImageDataUrl = '';
 
 const loginSection = document.getElementById('loginSection');
 const dashboardSection = document.getElementById('dashboardSection');
@@ -77,7 +79,7 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
 // Tabs
 function switchTab(target) {
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === target));
-  ['inscriptions', 'courses', 'payments', 'import', 'settings'].forEach((name) => {
+  ['inscriptions', 'courses', 'payments', 'expenses', 'import', 'settings'].forEach((name) => {
     document.getElementById(`tab-${name}`).classList.toggle('hidden', name !== target);
   });
 }
@@ -135,7 +137,7 @@ async function enterDashboard() {
 
 async function refreshAll() {
   try {
-    await Promise.all([loadStats(), loadCourses(), loadInscriptions(), loadSyncConfig()]);
+    await Promise.all([loadStats(), loadCourses(), loadInscriptions(), loadExpenses(), loadSyncConfig()]);
   } catch (err) {
     console.error(err);
   }
@@ -158,18 +160,34 @@ async function loadSyncConfig() {
 
 async function loadStats() {
   const { stats } = await apiFetch('/api/admin/stats');
+  const recaudado = Number(stats.monto_recaudado || 0);
+  const gastos = Number(stats.total_gastos || 0);
+  const saldoReal = Number(stats.saldo_real ?? (recaudado - gastos));
+  const porCobrar = Number(stats.monto_pendiente || 0);
+
   document.getElementById('kpiTotal').textContent = stats.total;
   document.getElementById('kpiConfirmadas').textContent = stats.confirmadas;
   const sinCompletar = (stats.pendientes || 0) + (stats.parciales || 0) + (stats.por_verificar || 0);
   document.getElementById('kpiPendientes').textContent = sinCompletar;
   document.getElementById('kpiCursos').textContent = stats.cursos_activos;
-  document.getElementById('kpiRecaudado').textContent = `S/ ${Number(stats.monto_recaudado || 0).toFixed(2)} recaudado real`;
+
+  document.getElementById('kpiRecaudadoBig').textContent = `S/ ${recaudado.toFixed(2)}`;
+  document.getElementById('kpiGastosBig').textContent = `S/ ${gastos.toFixed(2)}`;
+  document.getElementById('kpiSaldoReal').textContent = `S/ ${saldoReal.toFixed(2)}`;
+  document.getElementById('kpiSaldoReal').style.color = saldoReal < 0 ? 'var(--danger)' : 'var(--primary-dark)';
+
   const extraParts = [];
   if (stats.por_verificar) extraParts.push(`${stats.por_verificar} por verificar`);
   if (stats.parciales) extraParts.push(`${stats.parciales} parcial`);
-  document.getElementById('kpiPorCobrar').textContent = `S/ ${Number(stats.monto_pendiente || 0).toFixed(2)} por cobrar${extraParts.length ? ` (${extraParts.join(', ')})` : ''}`;
-  document.getElementById('payBadgeRecaudado').textContent = `Recaudado real: S/ ${Number(stats.monto_recaudado || 0).toFixed(2)}`;
-  document.getElementById('payBadgePendiente').textContent = `Por cobrar real: S/ ${Number(stats.monto_pendiente || 0).toFixed(2)}`;
+  document.getElementById('kpiPorCobrar').textContent = `Por cobrar: S/ ${porCobrar.toFixed(2)}${extraParts.length ? ` (${extraParts.join(', ')})` : ''}`;
+
+  document.getElementById('payBadgeRecaudado').textContent = `Recaudado real: S/ ${recaudado.toFixed(2)}`;
+  document.getElementById('payBadgePendiente').textContent = `Por cobrar real: S/ ${porCobrar.toFixed(2)}`;
+
+  document.getElementById('cajaIngresos').textContent = `S/ ${recaudado.toFixed(2)}`;
+  document.getElementById('cajaGastos').textContent = `S/ ${gastos.toFixed(2)}`;
+  document.getElementById('cajaSaldoReal').textContent = `S/ ${saldoReal.toFixed(2)}`;
+  document.getElementById('cajaSaldoReal').style.color = saldoReal < 0 ? 'var(--danger)' : 'var(--primary-dark)';
 }
 
 async function loadCourses() {
@@ -1006,6 +1024,168 @@ executeImportBtn.addEventListener('click', async () => {
     executeImportBtn.disabled = false;
     executeImportBtn.textContent = 'Importar Inscripciones';
   }
+});
+
+// --- Cuadro de Gastos y Caja ---
+async function loadExpenses() {
+  try {
+    const { expenses } = await apiFetch('/api/admin/expenses');
+    allExpenses = expenses || [];
+    document.getElementById('kpiGastosCount').textContent = `${allExpenses.length} gasto(s) registrado(s)`;
+    renderExpensesTable();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function renderExpensesTable() {
+  const tbody = document.getElementById('expensesTbody');
+  if (!allExpenses.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Aún no hay gastos registrados.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = allExpenses
+    .map((e) => {
+      const hasPhoto = Boolean(e.comprobante_url);
+      const photoHtml = hasPhoto
+        ? (e.comprobante_url.startsWith('data:image/')
+            ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openExpensePhoto(${e.id})">Ver Boleta / Yape</button>`
+            : `<a href="${escapeHtml(e.comprobante_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Ver Comprobante</a>`)
+        : '<span class="hint">Sin foto</span>';
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(formatFechaCorta(e.fecha || e.creado_en))}</strong></td>
+          <td>
+            <strong>${escapeHtml(e.concepto)}</strong>
+            ${e.observaciones ? `<div class="hint">${escapeHtml(e.observaciones)}</div>` : ''}
+          </td>
+          <td><span class="badge badge-danger" style="font-size:0.86rem;">− S/ ${Number(e.monto || 0).toFixed(2)}</span></td>
+          <td>${photoHtml}</td>
+          <td class="no-print">
+            <button type="button" class="btn btn-danger btn-sm" onclick="removeExpense(${e.id})">Eliminar</button>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+window.openExpensePhoto = (id) => {
+  const e = allExpenses.find((x) => x.id === id);
+  if (!e || !e.comprobante_url) return;
+  document.getElementById('imageViewerTitle').textContent = `Comprobante: ${e.concepto} (S/ ${Number(e.monto || 0).toFixed(2)})`;
+  document.getElementById('imageViewerImg').src = e.comprobante_url;
+  openModal('imageViewerModal');
+};
+
+window.removeExpense = async (id) => {
+  const e = allExpenses.find((x) => x.id === id);
+  if (!confirm(`¿Eliminar el gasto "${e ? e.concepto : id}" (S/ ${e ? Number(e.monto).toFixed(2) : ''})?`)) return;
+  try {
+    await apiFetch(`/api/admin/expenses/${id}`, { method: 'DELETE' });
+    await refreshAll();
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
+function compressImageToDataUrl(file, maxWidth = 1100, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('El archivo seleccionado no es una imagen válida.'));
+      img.onload = () => {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxWidth) {
+          h = Math.round((h * maxWidth) / w);
+          w = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const expFotoFile = document.getElementById('expFotoFile');
+const expFotoStatus = document.getElementById('expFotoStatus');
+const expFechaInput = document.getElementById('expFecha');
+if (expFechaInput) {
+  expFechaInput.value = new Date().toLocaleDateString('en-CA');
+}
+
+expFotoFile.addEventListener('change', async () => {
+  const file = expFotoFile.files && expFotoFile.files[0];
+  pendingExpenseImageDataUrl = '';
+  if (!file) {
+    expFotoStatus.textContent = 'Puedes subir captura de Yape o foto de boleta desde tu PC o celular.';
+    return;
+  }
+  expFotoStatus.textContent = 'Optimizando imagen...';
+  try {
+    pendingExpenseImageDataUrl = await compressImageToDataUrl(file);
+    const kb = Math.round((pendingExpenseImageDataUrl.length * 3) / 4 / 1024);
+    expFotoStatus.textContent = `Imagen lista (${kb} KB): ${file.name}`;
+  } catch (err) {
+    expFotoStatus.textContent = err.message;
+  }
+});
+
+document.getElementById('expenseForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const alertBox = document.getElementById('expenseAlert');
+  const submitBtn = document.getElementById('expSubmitBtn');
+  hideBoxAlert(alertBox);
+
+  const concepto = document.getElementById('expConcepto').value.trim();
+  const monto = Number(document.getElementById('expMonto').value);
+  const fecha = document.getElementById('expFecha').value;
+  const observaciones = document.getElementById('expNotas').value.trim();
+
+  if (!concepto) return showBoxAlert(alertBox, 'Escribe en qué se gastó.', 'error');
+  if (!Number.isFinite(monto) || monto <= 0) return showBoxAlert(alertBox, 'Ingresa un monto válido mayor a 0.', 'error');
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Guardando...';
+
+  try {
+    await apiFetch('/api/admin/expenses', {
+      method: 'POST',
+      body: JSON.stringify({
+        concepto,
+        monto,
+        fecha,
+        comprobante_url: pendingExpenseImageDataUrl,
+        observaciones
+      })
+    });
+    document.getElementById('expenseForm').reset();
+    if (expFechaInput) expFechaInput.value = new Date().toLocaleDateString('en-CA');
+    pendingExpenseImageDataUrl = '';
+    expFotoStatus.textContent = 'Puedes subir captura de Yape o foto de boleta desde tu PC o celular.';
+    showBoxAlert(alertBox, 'Gasto registrado y descontado del Saldo Real en Caja.', 'success');
+    await refreshAll();
+  } catch (err) {
+    showBoxAlert(alertBox, err.message, 'error');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Guardar Gasto';
+  }
+});
+
+document.getElementById('exportExpensesCsvBtn').addEventListener('click', () => {
+  window.location.href = `/api/admin/expenses/csv?token=${encodeURIComponent(adminToken)}`;
 });
 
 // Change PIN

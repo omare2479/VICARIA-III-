@@ -48,20 +48,22 @@
         <div class="kpi-card">
           <div class="kpi-label">Total Inscripciones</div>
           <div id="kpiTotal" class="kpi-value">0</div>
+          <div id="kpiCursosLine" class="hint"><span id="kpiCursos">0</span> cursos activos · <span id="kpiPendientes">0</span> por completar</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Pagados (Confirmados)</div>
-          <div id="kpiConfirmadas" class="kpi-value" style="color: var(--success);">0</div>
-          <div id="kpiRecaudado" class="hint" style="color: var(--success); font-weight:600;">S/ 0.00 recaudado</div>
+          <div class="kpi-label">Ingresos (Recaudado)</div>
+          <div id="kpiRecaudadoBig" class="kpi-value" style="color: var(--success);">S/ 0.00</div>
+          <div id="kpiRecaudado" class="hint" style="color: var(--success); font-weight:600;"><span id="kpiConfirmadas">0</span> pagados verificados</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Pendientes de Pago</div>
-          <div id="kpiPendientes" class="kpi-value" style="color: var(--warning);">0</div>
-          <div id="kpiPorCobrar" class="hint" style="color: var(--warning); font-weight:600;">S/ 0.00 por cobrar</div>
+          <div class="kpi-label">Total Gastos</div>
+          <div id="kpiGastosBig" class="kpi-value" style="color: var(--danger);">S/ 0.00</div>
+          <div id="kpiGastosCount" class="hint" style="color: var(--danger); font-weight:600;">0 gastos registrados</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Cursos / Paquetes Activos</div>
-          <div id="kpiCursos" class="kpi-value">0</div>
+        <div class="kpi-card" style="border-top: 4px solid var(--accent);">
+          <div class="kpi-label">Saldo Real en Caja</div>
+          <div id="kpiSaldoReal" class="kpi-value" style="color: var(--primary-dark);">S/ 0.00</div>
+          <div id="kpiPorCobrar" class="hint" style="color: var(--warning); font-weight:600;">Por cobrar: S/ 0.00</div>
         </div>
       </section>
 
@@ -70,6 +72,7 @@
         <button type="button" class="tab-btn active" data-tab="inscriptions">Inscripciones</button>
         <button type="button" class="tab-btn" data-tab="courses">Por Curso y Horario</button>
         <button type="button" class="tab-btn" data-tab="payments">Por Pago (S/)</button>
+        <button type="button" class="tab-btn" data-tab="expenses">Gastos y Caja (S/)</button>
         <button type="button" class="tab-btn" data-tab="import">Importar Excel / Google Forms</button>
         <button type="button" class="tab-btn" data-tab="settings">Configuración y Respaldo</button>
       </div>
@@ -174,6 +177,86 @@
               </table>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- Tab: Gastos y Caja -->
+      <section id="tab-expenses" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+          <div>
+            <h2 class="card-title">Cuadro de Gastos y Saldo Real en Caja</h2>
+            <p class="card-subtitle" style="margin-bottom:0;">Registra manualmente cada gasto con su monto y foto de Yape o boleta. El sistema resta automáticamente de los ingresos.</p>
+          </div>
+          <div class="actions-row no-print">
+            <button type="button" id="exportExpensesCsvBtn" class="btn btn-success btn-sm">Exportar Gastos (CSV)</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Imprimir Caja</button>
+          </div>
+        </div>
+
+        <!-- Balance visual -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.85rem; margin-bottom:1.25rem;">
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--success-bg); border:1px solid #bbf7d0;">
+            <div style="font-size:0.8rem; color:var(--success); font-weight:700;">(+) INGRESOS RECAUDADOS</div>
+            <div id="cajaIngresos" style="font-size:1.55rem; font-weight:800; color:var(--success);">S/ 0.00</div>
+          </div>
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--danger-bg); border:1px solid #fecaca;">
+            <div style="font-size:0.8rem; color:var(--danger); font-weight:700;">(−) TOTAL GASTOS</div>
+            <div id="cajaGastos" style="font-size:1.55rem; font-weight:800; color:var(--danger);">S/ 0.00</div>
+          </div>
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--accent-soft); border:1.5px solid #e7cf8b;">
+            <div style="font-size:0.8rem; color:#7c5800; font-weight:700;">(=) SALDO REAL EN CAJA</div>
+            <div id="cajaSaldoReal" style="font-size:1.55rem; font-weight:800; color:var(--primary-dark);">S/ 0.00</div>
+          </div>
+        </div>
+
+        <!-- Formulario nuevo gasto -->
+        <div class="no-print" style="padding:1rem 1.15rem; background:#f8fafc; border:1px solid var(--border); border-radius:10px; margin-bottom:1.25rem;">
+          <h3 style="font-size:0.98rem; color:var(--primary-dark); margin-bottom:0.75rem;">+ Registrar Nuevo Gasto</h3>
+          <div id="expenseAlert" class="alert"></div>
+          <form id="expenseForm" class="form-grid-wide">
+            <div class="form-group span-2">
+              <label for="expConcepto">¿En qué se gastó? <span class="req">*</span></label>
+              <input type="text" id="expConcepto" placeholder="Ej. Impresión de materiales, refrigerio, movilidad..." required />
+            </div>
+            <div class="form-group">
+              <label for="expMonto">Monto (S/) <span class="req">*</span></label>
+              <input type="number" id="expMonto" min="0.1" step="0.1" placeholder="Ej. 25.00" required />
+            </div>
+            <div class="form-group">
+              <label for="expFecha">Fecha del gasto</label>
+              <input type="date" id="expFecha" />
+            </div>
+            <div class="form-group span-2">
+              <label for="expFotoFile">Foto de Yape o Boleta (opcional)</label>
+              <input type="file" id="expFotoFile" accept="image/*" />
+              <span id="expFotoStatus" class="hint">Puedes subir captura de Yape o foto de boleta desde tu PC o celular.</span>
+            </div>
+            <div class="form-group">
+              <label for="expNotas">Observaciones (opcional)</label>
+              <input type="text" id="expNotas" placeholder="Proveedor, N° boleta..." />
+            </div>
+            <div class="form-group">
+              <button type="submit" id="expSubmitBtn" class="btn btn-primary btn-block" style="height:41px;">Guardar Gasto</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tabla de gastos -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Concepto / En qué se gastó</th>
+                <th>Monto (S/)</th>
+                <th>Comprobante (Yape / Boleta)</th>
+                <th class="no-print">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="expensesTbody">
+              <tr><td colspan="5" class="empty-state">Aún no hay gastos registrados.</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -312,6 +395,86 @@
         </div>
       </section>
 
+      <!-- Tab: Gastos y Caja -->
+      <section id="tab-expenses" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+          <div>
+            <h2 class="card-title">Cuadro de Gastos y Saldo Real en Caja</h2>
+            <p class="card-subtitle" style="margin-bottom:0;">Registra manualmente cada gasto con su monto y foto de Yape o boleta. El sistema resta automáticamente de los ingresos.</p>
+          </div>
+          <div class="actions-row no-print">
+            <button type="button" id="exportExpensesCsvBtn" class="btn btn-success btn-sm">Exportar Gastos (CSV)</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Imprimir Caja</button>
+          </div>
+        </div>
+
+        <!-- Balance visual -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.85rem; margin-bottom:1.25rem;">
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--success-bg); border:1px solid #bbf7d0;">
+            <div style="font-size:0.8rem; color:var(--success); font-weight:700;">(+) INGRESOS RECAUDADOS</div>
+            <div id="cajaIngresos" style="font-size:1.55rem; font-weight:800; color:var(--success);">S/ 0.00</div>
+          </div>
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--danger-bg); border:1px solid #fecaca;">
+            <div style="font-size:0.8rem; color:var(--danger); font-weight:700;">(−) TOTAL GASTOS</div>
+            <div id="cajaGastos" style="font-size:1.55rem; font-weight:800; color:var(--danger);">S/ 0.00</div>
+          </div>
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--accent-soft); border:1.5px solid #e7cf8b;">
+            <div style="font-size:0.8rem; color:#7c5800; font-weight:700;">(=) SALDO REAL EN CAJA</div>
+            <div id="cajaSaldoReal" style="font-size:1.55rem; font-weight:800; color:var(--primary-dark);">S/ 0.00</div>
+          </div>
+        </div>
+
+        <!-- Formulario nuevo gasto -->
+        <div class="no-print" style="padding:1rem 1.15rem; background:#f8fafc; border:1px solid var(--border); border-radius:10px; margin-bottom:1.25rem;">
+          <h3 style="font-size:0.98rem; color:var(--primary-dark); margin-bottom:0.75rem;">+ Registrar Nuevo Gasto</h3>
+          <div id="expenseAlert" class="alert"></div>
+          <form id="expenseForm" class="form-grid-wide">
+            <div class="form-group span-2">
+              <label for="expConcepto">¿En qué se gastó? <span class="req">*</span></label>
+              <input type="text" id="expConcepto" placeholder="Ej. Impresión de materiales, refrigerio, movilidad..." required />
+            </div>
+            <div class="form-group">
+              <label for="expMonto">Monto (S/) <span class="req">*</span></label>
+              <input type="number" id="expMonto" min="0.1" step="0.1" placeholder="Ej. 25.00" required />
+            </div>
+            <div class="form-group">
+              <label for="expFecha">Fecha del gasto</label>
+              <input type="date" id="expFecha" />
+            </div>
+            <div class="form-group span-2">
+              <label for="expFotoFile">Foto de Yape o Boleta (opcional)</label>
+              <input type="file" id="expFotoFile" accept="image/*" />
+              <span id="expFotoStatus" class="hint">Puedes subir captura de Yape o foto de boleta desde tu PC o celular.</span>
+            </div>
+            <div class="form-group">
+              <label for="expNotas">Observaciones (opcional)</label>
+              <input type="text" id="expNotas" placeholder="Proveedor, N° boleta..." />
+            </div>
+            <div class="form-group">
+              <button type="submit" id="expSubmitBtn" class="btn btn-primary btn-block" style="height:41px;">Guardar Gasto</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tabla de gastos -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Concepto / En qué se gastó</th>
+                <th>Monto (S/)</th>
+                <th>Comprobante (Yape / Boleta)</th>
+                <th class="no-print">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="expensesTbody">
+              <tr><td colspan="5" class="empty-state">Aún no hay gastos registrados.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- Tab: Cursos y Horarios -->
       <section id="tab-courses" class="card hidden">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.9rem;">
@@ -359,8 +522,101 @@
           </div>
         </div>
       </section>
+
+      <!-- Tab: Gastos y Caja -->
+      <section id="tab-expenses" class="card hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+          <div>
+            <h2 class="card-title">Cuadro de Gastos y Saldo Real en Caja</h2>
+            <p class="card-subtitle" style="margin-bottom:0;">Registra manualmente cada gasto con su monto y foto de Yape o boleta. El sistema resta automáticamente de los ingresos.</p>
+          </div>
+          <div class="actions-row no-print">
+            <button type="button" id="exportExpensesCsvBtn" class="btn btn-success btn-sm">Exportar Gastos (CSV)</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="window.print()">Imprimir Caja</button>
+          </div>
+        </div>
+
+        <!-- Balance visual -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.85rem; margin-bottom:1.25rem;">
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--success-bg); border:1px solid #bbf7d0;">
+            <div style="font-size:0.8rem; color:var(--success); font-weight:700;">(+) INGRESOS RECAUDADOS</div>
+            <div id="cajaIngresos" style="font-size:1.55rem; font-weight:800; color:var(--success);">S/ 0.00</div>
+          </div>
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--danger-bg); border:1px solid #fecaca;">
+            <div style="font-size:0.8rem; color:var(--danger); font-weight:700;">(−) TOTAL GASTOS</div>
+            <div id="cajaGastos" style="font-size:1.55rem; font-weight:800; color:var(--danger);">S/ 0.00</div>
+          </div>
+          <div style="padding:0.9rem 1rem; border-radius:10px; background:var(--accent-soft); border:1.5px solid #e7cf8b;">
+            <div style="font-size:0.8rem; color:#7c5800; font-weight:700;">(=) SALDO REAL EN CAJA</div>
+            <div id="cajaSaldoReal" style="font-size:1.55rem; font-weight:800; color:var(--primary-dark);">S/ 0.00</div>
+          </div>
+        </div>
+
+        <!-- Formulario nuevo gasto -->
+        <div class="no-print" style="padding:1rem 1.15rem; background:#f8fafc; border:1px solid var(--border); border-radius:10px; margin-bottom:1.25rem;">
+          <h3 style="font-size:0.98rem; color:var(--primary-dark); margin-bottom:0.75rem;">+ Registrar Nuevo Gasto</h3>
+          <div id="expenseAlert" class="alert"></div>
+          <form id="expenseForm" class="form-grid-wide">
+            <div class="form-group span-2">
+              <label for="expConcepto">¿En qué se gastó? <span class="req">*</span></label>
+              <input type="text" id="expConcepto" placeholder="Ej. Impresión de materiales, refrigerio, movilidad..." required />
+            </div>
+            <div class="form-group">
+              <label for="expMonto">Monto (S/) <span class="req">*</span></label>
+              <input type="number" id="expMonto" min="0.1" step="0.1" placeholder="Ej. 25.00" required />
+            </div>
+            <div class="form-group">
+              <label for="expFecha">Fecha del gasto</label>
+              <input type="date" id="expFecha" />
+            </div>
+            <div class="form-group span-2">
+              <label for="expFotoFile">Foto de Yape o Boleta (opcional)</label>
+              <input type="file" id="expFotoFile" accept="image/*" />
+              <span id="expFotoStatus" class="hint">Puedes subir captura de Yape o foto de boleta desde tu PC o celular.</span>
+            </div>
+            <div class="form-group">
+              <label for="expNotas">Observaciones (opcional)</label>
+              <input type="text" id="expNotas" placeholder="Proveedor, N° boleta..." />
+            </div>
+            <div class="form-group">
+              <button type="submit" id="expSubmitBtn" class="btn btn-primary btn-block" style="height:41px;">Guardar Gasto</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tabla de gastos -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Concepto / En qué se gastó</th>
+                <th>Monto (S/)</th>
+                <th>Comprobante (Yape / Boleta)</th>
+                <th class="no-print">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="expensesTbody">
+              <tr><td colspan="5" class="empty-state">Aún no hay gastos registrados.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </main>
+
+  <!-- Modal: Visor de Imagen (Boleta / Yape de Gasto) -->
+  <div id="imageViewerModal" class="modal-backdrop">
+    <div class="modal" style="max-width:720px;">
+      <div class="modal-header">
+        <h3 id="imageViewerTitle" class="card-title" style="margin:0;">Comprobante de Gasto</h3>
+        <button type="button" class="modal-close" data-close-modal="imageViewerModal">&times;</button>
+      </div>
+      <div style="text-align:center;">
+        <img id="imageViewerImg" src="" alt="Comprobante" style="max-width:100%; max-height:72vh; border-radius:8px; border:1px solid var(--border);" />
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Registro Manual desde Admin -->
   <div id="manualInscModal" class="modal-backdrop">
