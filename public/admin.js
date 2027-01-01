@@ -128,16 +128,29 @@ async function handleLogout(notifyServer = true) {
 
 logoutBtn.addEventListener('click', () => handleLogout(true));
 
+let liveRefreshInterval = null;
+
 async function enterDashboard() {
   loginSection.classList.add('hidden');
   dashboardSection.classList.remove('hidden');
   logoutBtn.classList.remove('hidden');
-  await refreshAll();
+  const liveEl = document.getElementById('liveIndicator');
+  if (liveEl) liveEl.classList.remove('hidden');
+  await refreshAll(true);
+  if (liveRefreshInterval) clearInterval(liveRefreshInterval);
+  // Refrescar panel en tiempo real cada 30 segundos sin recargar la página
+  liveRefreshInterval = setInterval(() => {
+    const anyModalOpen = document.querySelector('.modal-backdrop.open');
+    if (adminToken && !anyModalOpen && !document.hidden) {
+      refreshAll(true);
+    }
+  }, 30000);
 }
 
-async function refreshAll() {
+async function refreshAll(triggerLiveSync = false) {
   try {
-    await Promise.all([loadStats(), loadCourses(), loadInscriptions(), loadExpenses(), loadSyncConfig()]);
+    await loadStats(triggerLiveSync);
+    await Promise.all([loadCourses(), loadInscriptions(), loadExpenses(), loadSyncConfig()]);
   } catch (err) {
     console.error(err);
   }
@@ -153,13 +166,13 @@ async function loadSyncConfig() {
       ? `Última sincronización: ${config.lastSync}${config.lastSyncStatus ? ` · ${config.lastSyncStatus}` : ''}`
       : '';
     document.getElementById('gsheetsNextSync').textContent = config.autoSync24h && config.nextSync
-      ? `Próxima actualización automática (cada 30 min): ${config.nextSync}`
-      : (config.autoSync24h ? 'Actualización automática cada 30 min activa.' : 'Actualización automática cada 30 min desactivada.');
+      ? `Sincronización en tiempo real activa (cada 1 min) · Próxima: ${config.nextSync}`
+      : (config.autoSync24h ? 'Sincronización en tiempo real activa (cada 1 min).' : 'Sincronización automática desactivada.');
   } catch {}
 }
 
-async function loadStats() {
-  const { stats } = await apiFetch('/api/admin/stats');
+async function loadStats(triggerLiveSync = false) {
+  const { stats } = await apiFetch(`/api/admin/stats${triggerLiveSync ? '?live=1' : ''}`);
   const recaudado = Number(stats.monto_recaudado || 0);
   const gastos = Number(stats.total_gastos || 0);
   const saldoReal = Number(stats.saldo_real ?? (recaudado - gastos));

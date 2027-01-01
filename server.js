@@ -9,11 +9,13 @@ const importer = require('./importer');
 const PORT = Number(process.env.PORT) || 3033;
 const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const SYNC_INTERVAL_MS = 30 * 60 * 1000; // 30 minutos
+const SYNC_INTERVAL_MS = 60 * 1000; // Tiempo real: cada 1 minuto
 
 const activeSessions = new Set();
 let autoSyncTimeout = null;
 let nextAutoSyncAt = null;
+let lastSyncAttemptMs = 0;
+let syncInFlight = null;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -172,6 +174,28 @@ async function runGoogleSheetsSync({ url, defaultCourseId, autoCreateCourses } =
   };
 }
 
+async function maybeTriggerRealtimeSync() {
+  const now = Date.now();
+  if (syncInFlight || now - lastSyncAttemptMs < 30000) return;
+  const enabled = (await db.getSetting('gsheets_auto_sync_24h', '1')) !== '0';
+  const url = (await db.getSetting('gsheets_url', '')).trim();
+  if (!enabled || !url) return;
+  lastSyncAttemptMs = now;
+  syncInFlight = runGoogleSheetsSync()
+    .then((res) => {
+      if (res.summary.imported > 0) {
+        console.log(`[Tiempo Real] ${res.summary.imported} nuevo(s) inscrito(s) sincronizado(s) desde Google Forms.`);
+      }
+    })
+    .catch((err) => {
+      console.warn(`[Tiempo Real] Aviso sync: ${err.message}`);
+    })
+    .finally(() => {
+      syncInFlight = null;
+    });
+  await syncInFlight;
+}
+
 async function scheduleAutoSync24h() {
   if (autoSyncTimeout) {
     clearTimeout(autoSyncTimeout);
@@ -184,25 +208,18 @@ async function scheduleAutoSync24h() {
     const url = (await db.getSetting('gsheets_url', '')).trim();
     if (!enabled || !url) return;
 
-    const lastIso = await db.getSetting('gsheets_last_sync_iso', '');
-    const lastMs = lastIso ? Date.parse(lastIso) : 0;
-    const elapsed = lastMs ? Date.now() - lastMs : SYNC_INTERVAL_MS;
-    const delayMs = elapsed >= SYNC_INTERVAL_MS ? 15000 : Math.max(5000, SYNC_INTERVAL_MS - elapsed);
-
+    const delayMs = SYNC_INTERVAL_MS;
     nextAutoSyncAt = new Date(Date.now() + delayMs);
 
     autoSyncTimeout = setTimeout(async () => {
       try {
-        const res = await runGoogleSheetsSync();
-        console.log(`[Auto-Sync 30m] Google Forms sincronizado: ${res.summary.imported} nuevo(s), ${res.summary.skippedDuplicates} existente(s).`);
-      } catch (err) {
-        console.warn(`[Auto-Sync 30m] Aviso: ${err.message}`);
+        await maybeTriggerRealtimeSync();
       } finally {
         scheduleAutoSync24h();
       }
     }, delayMs);
   } catch (err) {
-    console.warn(`[Auto-Sync 30m] No se pudo programar: ${err.message}`);
+    console.warn(`[Tiempo Real] No se pudo programar: ${err.message}`);
   }
 }
 
@@ -282,9 +299,12 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
-    // Admin: stats + check session
+    // Admin: stats + check session (triggers live Google Sheets sync if >30s old)
     if (method === 'GET' && pathname === '/api/admin/stats') {
       if (!requireAdmin(req, res, urlObj)) return;
+      if (urlObj.searchParams.get('live') === '1') {
+        await maybeTriggerRealtimeSync();
+      }
       return sendJson(res, 200, { stats: await db.getStats() });
     }
 

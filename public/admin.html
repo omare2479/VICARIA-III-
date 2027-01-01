@@ -17,6 +17,7 @@
         </div>
       </div>
       <nav class="nav-links">
+        <span id="liveIndicator" class="badge badge-success hidden" style="font-size:0.78rem;">● En vivo</span>
         <a href="/" class="nav-btn">Formulario Público</a>
         <button type="button" id="logoutBtn" class="nav-btn hidden">Cerrar Sesión</button>
       </nav>
@@ -284,7 +285,7 @@
             <div class="form-group full" style="padding-top:0.4rem; border-top:1px dashed #c9d8ea;">
               <label style="display:flex; align-items:center; gap:0.5rem; font-weight:600; cursor:pointer;">
                 <input type="checkbox" id="gsheetsAutoSync24h" checked style="width:auto;" />
-                Actualizar automáticamente desde Google Forms / Drive cada 30 minutos
+                Actualizar en tiempo real desde Google Forms / Drive (cada 1 minuto)
               </label>
               <span id="gsheetsNextSync" class="hint"></span>
             </div>
