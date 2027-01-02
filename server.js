@@ -88,7 +88,7 @@ function csvEscape(value) {
   return str;
 }
 
-function toGoogleSheetsCsvUrl(rawUrl) {
+function toGoogleSheetsCsvCandidates(rawUrl) {
   const trimmed = String(rawUrl || '').trim();
   if (!trimmed) throw new Error('Ingresa el enlace de Google Sheets.');
   let parsed;
@@ -98,30 +98,31 @@ function toGoogleSheetsCsvUrl(rawUrl) {
     throw new Error('El enlace ingresado no es una URL válida.');
   }
 
-  // Already a published CSV URL or export URL
-  if (trimmed.includes('output=csv') || trimmed.includes('format=csv')) {
-    return trimmed;
+  if (trimmed.includes('output=csv') || trimmed.includes('format=csv') || trimmed.includes('tqx=out:csv')) {
+    return [trimmed];
   }
 
-  // Standard Google Sheets link: https://docs.google.com/spreadsheets/d/<ID>/edit#gid=0
   const sheetMatch = parsed.pathname.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
   if (sheetMatch) {
     const sheetId = sheetMatch[1];
     const gidMatch = trimmed.match(/[?&#]gid=(\d+)/);
     const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : '';
-    return `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv${gidParam}`;
+    return [
+      `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv${gidParam}`,
+      `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv${gidParam}`
+    ];
   }
 
   if (parsed.pathname.includes('/forms/')) {
     throw new Error('Ese es el enlace del formulario de Google Forms. En la pestaña Respuestas haz clic en "Vincular con Hojas de cálculo" y pega aquí el enlace de la Hoja de cálculo (Google Sheets).');
   }
 
-  return trimmed;
+  return [trimmed];
 }
 
 async function runGoogleSheetsSync({ url, defaultCourseId, autoCreateCourses } = {}) {
   const rawUrl = String(url !== undefined ? url : await db.getSetting('gsheets_url', '')).trim();
-  const csvUrl = toGoogleSheetsCsvUrl(rawUrl);
+  const candidates = toGoogleSheetsCsvCandidates(rawUrl);
 
   const effDefaultCourseId = defaultCourseId !== undefined
     ? String(defaultCourseId || '')
@@ -134,18 +135,37 @@ async function runGoogleSheetsSync({ url, defaultCourseId, autoCreateCourses } =
   await db.setSetting('gsheets_default_course_id', effDefaultCourseId);
   await db.setSetting('gsheets_auto_create_courses', effAutoCreate ? '1' : '0');
 
-  const response = await fetch(csvUrl, { redirect: 'follow' });
-  if (!response.ok) {
-    const errMsg = `No se pudo descargar Google Sheets (HTTP ${response.status}). Verifica que esté compartida con "Cualquier persona con el enlace (Lector)".`;
-    await db.setSetting('gsheets_last_sync_status', `Error: ${errMsg}`);
-    throw new Error(errMsg);
+  let text = '';
+  let lastErr = '';
+  for (const csvUrl of candidates) {
+    try {
+      const response = await fetch(csvUrl, {
+        redirect: 'follow',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; VicariaIII-Sync/1.0)',
+          Accept: 'text/csv,text/plain,*/*'
+        }
+      });
+      if (!response.ok) {
+        lastErr = `HTTP ${response.status}`;
+        continue;
+      }
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const bodyText = await response.text();
+      if (contentType.includes('text/html') || /^\s*<!doctype html/i.test(bodyText) || /^\s*<html/i.test(bodyText)) {
+        lastErr = 'La hoja requiere inicio de sesión (es privada)';
+        continue;
+      }
+      text = bodyText;
+      break;
+    } catch (e) {
+      lastErr = e.message;
+    }
   }
 
-  const contentType = (response.headers.get('content-type') || '').toLowerCase();
-  const text = await response.text();
-  if (contentType.includes('text/html') || /^\s*<!doctype html/i.test(text) || /^\s*<html/i.test(text)) {
-    const errMsg = 'La hoja de Google Sheets es privada. En Google Sheets haz clic en Compartir → Cualquier persona con el enlace (Lector) para activar la actualización automática.';
-    await db.setSetting('gsheets_last_sync_status', `Pendiente de permiso: ${errMsg}`);
+  if (!text) {
+    const errMsg = `No se pudo leer Google Sheets (${lastErr || 'sin acceso'}). En Google Sheets ve a Archivo → Compartir → Publicar en la web (CSV) o Compartir → Cualquier persona con el enlace (Lector).`;
+    await db.setSetting('gsheets_last_sync_status', `Error: ${errMsg}`);
     throw new Error(errMsg);
   }
 
